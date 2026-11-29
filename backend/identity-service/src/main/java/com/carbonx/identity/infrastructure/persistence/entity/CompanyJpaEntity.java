@@ -1,5 +1,6 @@
 package com.carbonx.identity.infrastructure.persistence.entity;
 
+import com.carbonx.common.persistence.AuditableJpaEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -8,20 +9,18 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-
-import java.time.Instant;
+import lombok.experimental.SuperBuilder;
 
 /** JPA row of {@code companies}. */
 @Entity
 @Table(name = "companies")
 @Getter
-@Builder
+@SuperBuilder
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class CompanyJpaEntity {
+public class CompanyJpaEntity extends AuditableJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,10 +43,4 @@ public class CompanyJpaEntity {
 
     @Column(name = "kyc_status", nullable = false, length = 32)
     private String kycStatus;
-
-    @Column(name = "created_at", insertable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", insertable = false, updatable = false)
-    private Instant updatedAt;
 }
