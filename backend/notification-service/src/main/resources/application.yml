@@ -19,6 +19,12 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP_ID:notification-service}
+      auto-offset-reset: earliest
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
 
 eureka:
   client:

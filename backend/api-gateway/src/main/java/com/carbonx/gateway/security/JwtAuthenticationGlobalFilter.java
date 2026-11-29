@@ -173,7 +173,8 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
                 path.equals("/api/v1/projects") || path.startsWith("/api/v1/projects/")
                         || path.equals("/api/v1/marketplace") || path.startsWith("/api/v1/marketplace/")
                         || path.equals("/api/v1/trading/listings") || path.startsWith("/api/v1/trading/listings/")
-                        || path.equals("/api/v1/trading/settings/fee"))) {
+                        || path.equals("/api/v1/trading/settings/fee")
+                        || path.equals("/api/v1/notifications/stream"))) {
             return true;
         }
         for (String pattern : PUBLIC_PATHS) {

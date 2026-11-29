@@ -16,6 +16,10 @@ spring:
             - Path=/api/v1/internal/**
           filters:
             - SetStatus=403
+        - id: exchange-service
+          uri: lb://trading-service
+          predicates:
+            - Path=/api/v1/exchange/**
         - id: web-bff
           uri: lb://web-bff
           predicates:
@@ -44,6 +48,13 @@ spring:
           uri: lb://ledger-service
           predicates:
             - Path=/api/v1/wallet/**,/api/v1/payment/**,/api/v1/paymentDetails,/api/v1/withdrawal/**,/api/v1/profit-sharing/**,/api/v1/companies/**
+        # SSE holds the connection open: the default response timeout would cut it after a few seconds.
+        - id: notification-stream
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/v1/notifications/stream
+          metadata:
+            response-timeout: -1
         - id: notification-service
           uri: lb://notification-service
           predicates:
