@@ -56,7 +56,8 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: '/app/company/ev-owners', label: 'Chủ xe tham gia', icon: Car, group: 'Vận hành & MRV' },
     { to: '/app/company/reports', label: 'Báo cáo phát thải', icon: FileText, group: 'Vận hành & MRV' },
     { to: '/app/company/credits', label: 'Kho tín chỉ', icon: Coins, group: 'Tín chỉ & Giao dịch' },
-    { to: '/marketplace', label: 'Sàn giao dịch', icon: ShoppingCart, group: 'Tín chỉ & Giao dịch' },
+    { to: '/marketplace', label: 'Marketplace', icon: ShoppingCart, group: 'Tín chỉ & Giao dịch' },
+    { to: '/app/exchange', label: 'Sàn giao dịch', icon: Coins, group: 'Tín chỉ & Giao dịch' },
     { to: '/app/company/orders', label: 'Đơn mua', icon: ShoppingCart, group: 'Tín chỉ & Giao dịch' },
     { to: '/app/company/payouts', label: 'Thanh toán', icon: ReceiptText, group: 'Tài chính & Bảo mật' },
     { to: '/app/wallet', label: 'Ví của tôi', icon: Wallet, group: 'Tài chính & Bảo mật' },
@@ -232,7 +233,7 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-ink-50">
+    <div className="min-h-screen bg-ink-100">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-ink-200 bg-white lg:block">
         <SidebarContent items={items} role={role} email={user?.email ?? ''} onLogout={handleLogout} />
       </aside>

@@ -40,6 +40,9 @@ const WalletPage = lazy(() => import('@/pages/WalletPage').then((m) => ({ defaul
 const PayoutsPage = lazy(() =>
   import('@/pages/PayoutsPage').then((m) => ({ default: m.PayoutsPage })),
 )
+const ExchangePage = lazy(() =>
+  import('@/pages/ExchangePage').then((m) => ({ default: m.ExchangePage })),
+)
 const EvKycPage = lazy(() => import('@/pages/ev/EvKycPage').then((m) => ({ default: m.EvKycPage })))
 const VehiclesPage = lazy(() => import('@/pages/ev/VehiclesPage').then((m) => ({ default: m.VehiclesPage })))
 const CompanyProjectsPage = lazy(() =>
@@ -229,6 +232,14 @@ export function AppRouter() {
             element={
               <RoleGuard allow={['COMPANY']}>
                 <PayoutsPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="exchange"
+            element={
+              <RoleGuard allow={['COMPANY']}>
+                <ExchangePage />
               </RoleGuard>
             }
           />

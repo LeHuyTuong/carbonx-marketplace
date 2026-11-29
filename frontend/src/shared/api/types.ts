@@ -13,8 +13,14 @@ export interface ApiEnvelope<T> {
 }
 
 export interface AuthPayload {
+  accessToken?: string
+  refreshToken?: string
   jwt?: string
   token?: string
+  userId?: number
+  companyId?: number | null
+  email?: string
+  fullName?: string
   roles?: string[]
   role?: string
   message?: string

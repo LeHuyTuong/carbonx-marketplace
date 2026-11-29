@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { createTraceId } from '@/shared/lib/format'
 import { useAuthStore } from '@/shared/stores/auth.store'
 import { mapNotification } from './mappers'
-import { API_BASE } from './client'
+import { api, API_BASE } from './client'
 import type { NotificationEvent } from './types'
 
-const SSE_URL = `${API_BASE}/notifications`
 const MAX_NOTIFICATIONS = 50
+const MAX_BACKOFF_MS = 30_000
+
+interface StreamTicketResponse {
+  ticket?: string
+  expiresInSeconds?: number
+}
 
 interface SseState {
   notifications: NotificationEvent[]
@@ -17,15 +21,25 @@ interface SseState {
   clear: () => void
 }
 
+function reconnectDelay(retry: number): number {
+  return Math.min(MAX_BACKOFF_MS, 1_000 * 2 ** retry) + Math.floor(Math.random() * 400)
+}
+
+function ticketFrom(payload: StreamTicketResponse | string | null): string | null {
+  if (typeof payload === 'string') return payload || null
+  if (payload && typeof payload.ticket === 'string' && payload.ticket) return payload.ticket
+  return null
+}
+
 /**
- * SSE dùng fetch stream thay vì EventSource để gửi được Authorization header.
- * Tự reconnect theo backoff exponential, có AbortController khi unmount/đổi token.
+ * Một stream notification cho toàn app: xin vé ngắn hạn qua api.post (có Bearer
+ * do interceptor gắn), rồi mở EventSource với vé trên query — EventSource không
+ * nhận header Authorization. Vé consume một lần nên mỗi lần đứt đều xin vé mới.
  */
 export function useNotificationsSse(): SseState {
   const token = useAuthStore((state) => state.token)
   const [notifications, setNotifications] = useState<NotificationEvent[]>([])
   const [connected, setConnected] = useState(false)
-  const streamRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     if (!token) {
@@ -35,73 +49,98 @@ export function useNotificationsSse(): SseState {
     }
 
     let disposed = false
+    let stopped = false
     let retry = 0
     let reconnectTimer: number | null = null
+    let stream: EventSource | null = null
+    let ticketRequest: AbortController | null = null
+
+    const closeStream = () => {
+      if (stream) {
+        stream.close()
+        stream = null
+      }
+    }
 
     const scheduleReconnect = () => {
-      if (disposed) return
-      const delay = Math.min(30_000, 1_000 * 2 ** retry) + Math.floor(Math.random() * 400)
+      if (disposed || stopped) return
+      const delay = reconnectDelay(retry)
       retry += 1
       reconnectTimer = window.setTimeout(connect, delay)
     }
 
-    const handleBlock = (block: string) => {
-      const eventName = /^event:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? 'message'
-      if (eventName !== 'notification' && eventName !== 'message') return
-
-      const data = block
-        .split('\n')
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trimStart())
-        .join('\n')
+    const handleEvent = (data: string) => {
       if (!data) return
-
+      let parsed: unknown
       try {
-        const parsed: unknown = JSON.parse(data)
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          const event = mapNotification(parsed as Record<string, unknown>)
-          setNotifications((prev) => [event, ...prev].slice(0, MAX_NOTIFICATIONS))
-          toast(event.title, { description: event.message || undefined })
-        }
+        parsed = JSON.parse(data)
       } catch {
         // Bỏ frame không phải JSON; không làm đứt stream.
+        return
       }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
+      const event = mapNotification(parsed as Record<string, unknown>)
+      setNotifications((prev) =>
+        prev.some((item) => item.id === event.id)
+          ? prev
+          : [event, ...prev].slice(0, MAX_NOTIFICATIONS),
+      )
+      toast(event.title, { description: event.message || undefined })
     }
 
     const connect = async () => {
-      if (disposed) return
-      const controller = new AbortController()
-      streamRef.current = controller
+      if (disposed || stopped) return
+      reconnectTimer = null
+      ticketRequest = new AbortController()
 
       try {
-        const response = await fetch(SSE_URL, {
-          headers: {
-            Accept: 'text/event-stream',
-            Authorization: `Bearer ${token}`,
-            'X-Trace-Id': createTraceId(),
-          },
-          credentials: 'include',
-          signal: controller.signal,
+        const payload = await api.post<StreamTicketResponse | string>(
+          '/notifications/stream-ticket',
+          undefined,
+          { signal: ticketRequest.signal },
+        )
+        if (disposed || stopped) return
+
+        // Không log giá trị vé: vé là credential nằm trên query string.
+        const ticket = ticketFrom(payload)
+        if (!ticket) throw new Error('stream ticket unavailable')
+        ticketRequest = null
+
+        closeStream()
+        const source = new EventSource(
+          `${API_BASE}/notifications/stream?ticket=${encodeURIComponent(ticket)}`,
+          { withCredentials: true },
+        )
+        stream = source
+
+        // event: heartbeat là keep-alive — không có listener nên tự động bỏ qua.
+        source.addEventListener('notification', (event) => {
+          handleEvent((event as MessageEvent<string>).data)
         })
-        if (!response.ok || !response.body) throw new Error(`SSE ${response.status}`)
-
-        retry = 0
-        setConnected(true)
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-
-        while (!disposed) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, { stream: true })
-          const blocks = buffer.split('\n\n')
-          buffer = blocks.pop() ?? ''
-          blocks.forEach(handleBlock)
+        // Server báo gap/retention rồi đóng stream: dừng hẳn, không xin vé mới.
+        source.addEventListener('stop', () => {
+          stopped = true
+          if (reconnectTimer !== null) {
+            window.clearTimeout(reconnectTimer)
+            reconnectTimer = null
+          }
+          closeStream()
+          if (!disposed) setConnected(false)
+        })
+        source.onmessage = (event) => handleEvent(event.data)
+        source.onopen = () => {
+          retry = 0
+          if (!disposed) setConnected(true)
+        }
+        source.onerror = () => {
+          // EventSource sẽ tự reconnect bằng chính ticket đã consume → đóng ngay.
+          closeStream()
+          if (!disposed) {
+            setConnected(false)
+            scheduleReconnect()
+          }
         }
       } catch {
-        if (!disposed) setConnected(false)
-      } finally {
         if (!disposed) {
           setConnected(false)
           scheduleReconnect()
@@ -113,9 +152,13 @@ export function useNotificationsSse(): SseState {
 
     return () => {
       disposed = true
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
-      streamRef.current?.abort()
-      streamRef.current = null
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+      ticketRequest?.abort()
+      ticketRequest = null
+      closeStream()
     }
   }, [token])
 

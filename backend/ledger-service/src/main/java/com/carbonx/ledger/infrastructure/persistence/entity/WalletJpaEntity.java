@@ -1,0 +1,40 @@
+package com.carbonx.ledger.infrastructure.persistence.entity;
+
+import com.carbonx.common.persistence.AuditableJpaEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "wallets")
+@Getter
+@SuperBuilder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class WalletJpaEntity extends AuditableJpaEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "owner_user_id", nullable = false, unique = true)
+    private Long ownerUserId;
+
+    @Column(name = "balance_usd", nullable = false, precision = 18, scale = 4)
+    private BigDecimal balanceUsd;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+}
