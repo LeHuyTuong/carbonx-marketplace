@@ -4,6 +4,7 @@ import com.carbonx.mrv.application.exception.MrvApplicationException;
 import com.carbonx.mrv.application.exception.MrvErrorCode;
 import com.carbonx.mrv.application.port.out.IdentityServiceClientPort;
 import com.carbonx.mrv.infrastructure.client.dto.IdentityCompanyResponse;
+import com.carbonx.mrv.infrastructure.client.dto.KycApprovalStatus;
 import com.carbonx.mrv.infrastructure.client.dto.PlateVerificationRequest;
 import com.carbonx.mrv.infrastructure.client.dto.PlateVerificationResponse;
 import feign.FeignException;
@@ -26,8 +27,6 @@ import java.util.List;
 @Slf4j
 public class IdentityServiceClientAdapter implements IdentityServiceClientPort {
 
-    private static final String APPROVED = "APPROVED";
-
     private final IdentityServiceFeignClient client;
 
     @Override
@@ -46,7 +45,7 @@ public class IdentityServiceClientAdapter implements IdentityServiceClientPort {
         if (company == null) {
             throw MrvApplicationException.notFound("Company not found in identity-service: " + companyId);
         }
-        if (!APPROVED.equalsIgnoreCase(company.kycStatus())) {
+        if (KycApprovalStatus.parse(company.kycStatus()) != KycApprovalStatus.APPROVED) {
             throw new MrvApplicationException(MrvErrorCode.COMPANY_NOT_APPROVED,
                     "Company " + companyId + " is not KYC-approved (status " + company.kycStatus() + ")");
         }

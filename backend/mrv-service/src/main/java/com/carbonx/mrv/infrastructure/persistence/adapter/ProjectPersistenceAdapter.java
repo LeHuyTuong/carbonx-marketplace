@@ -64,8 +64,6 @@ public class ProjectPersistenceAdapter implements ProjectRepositoryPort {
                 .uncertaintyRate(project.uncertaintyRate())
                 .leakageRate(project.leakageRate())
                 .status(project.status().name())
-                .createdAt(project.createdAt())
-                .updatedAt(project.updatedAt())
                 .build();
     }
 }

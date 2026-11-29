@@ -40,25 +40,10 @@ import java.util.concurrent.TimeoutException;
 @Slf4j
 public class SpringAiScoringAdapter implements SpringAiScoringPort {
 
-    static final String AI_VERSION = "spring-ai-openai";
     private static final int MAX_NOTES_LENGTH = 1_000;
     private static final int WORKER_THREADS = 4;
     private static final String UNAVAILABLE_MESSAGE =
             "Trợ lý CarbonX AI tạm thời không khả dụng. Vui lòng thử lại sau ít phút.";
-
-    private static final String SCORING_SYSTEM_PROMPT = """
-            Bạn là chuyên gia thẩm định MRV tín chỉ carbon theo phương pháp luận VM0038 cho đội CVA.
-            Nhiệm vụ: đánh giá độ tin cậy của báo cáo phát thải dựa trên 8 luật dữ liệu DQ1..DQ8.
-            Điểm càng cao càng đáng tin (0 = gian lận rõ ràng, 100 = dữ liệu sạch).
-            Chỉ trả về JSON đúng định dạng, không markdown, không giải thích ngoài JSON:
-            {"score": <số 0..100>, "notes": "<nhận xét ngắn gọn bằng tiếng Việt, tối đa 400 ký tự>"}
-            """;
-
-    private static final String CHAT_SYSTEM_PROMPT = """
-            Bạn là CarbonX Carbon Assistant, trợ lý cho sàn giao dịch tín chỉ carbon xe điện.
-            Hãy trả lời ngắn gọn, đúng trọng tâm về MRV, VM0038, tín chỉ carbon và quy trình CVA/Admin.
-            Không bịa số liệu của doanh nghiệp; nếu thiếu dữ liệu hãy nói rõ cần bổ sung gì.
-            """;
 
     private final ObjectProvider<ChatModel> chatModelProvider;
     private final ObjectMapper objectMapper;
@@ -83,7 +68,8 @@ public class SpringAiScoringAdapter implements SpringAiScoringPort {
     @Bulkhead(name = "aiScoring")
     public AiSuggestResult evaluateEmissionReport(Long reportId, String period, BigDecimal totalEnergyKwh,
                                                   String fraudSummaryJson) {
-        String answer = callModel(SCORING_SYSTEM_PROMPT, scoringPrompt(period, totalEnergyKwh, fraudSummaryJson));
+        String answer = callModel(properties.scoringSystemPrompt(),
+                scoringPrompt(period, totalEnergyKwh, fraudSummaryJson));
         return parseSuggestion(answer);
     }
 
@@ -105,7 +91,7 @@ public class SpringAiScoringAdapter implements SpringAiScoringPort {
         String normalized = roleContext == null ? "" : roleContext.trim().toUpperCase(java.util.Locale.ROOT);
         String sanitizedRole = sanitizeRoleContext(normalized);
         String userPrompt = "[Vai trò người dùng: " + sanitizedRole + "]\nCâu hỏi: " + question;
-        String answer = callModel(CHAT_SYSTEM_PROMPT, userPrompt);
+        String answer = callModel(properties.chatSystemPrompt(), userPrompt);
         String trimmed = answer.trim();
         if (trimmed.isEmpty()) {
             throw new IllegalStateException("LLM returned an empty answer");
@@ -159,6 +145,8 @@ public class SpringAiScoringAdapter implements SpringAiScoringPort {
                     throw new IllegalStateException("No Spring AI ChatModel is configured");
                 }
                 chatClient = ChatClient.create(model);
+                log.info("Spring AI chat client initialised provider={} model={}",
+                        properties.provider(), properties.model());
             }
             return chatClient;
         }
@@ -175,7 +163,7 @@ public class SpringAiScoringAdapter implements SpringAiScoringPort {
             String notes = root.path("notes").isTextual()
                     ? root.path("notes").asText()
                     : root.path("reasoning").asText("");
-            return new AiSuggestResult(score, AI_VERSION, truncate(notes));
+            return new AiSuggestResult(score, properties.version(), truncate(notes));
         } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
             throw new IllegalStateException("AI response is not valid JSON", ex);
         }

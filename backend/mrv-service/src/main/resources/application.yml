@@ -39,6 +39,7 @@ spring:
       properties:
         enable.idempotence: true
         max.block.ms: 5000
+        request.timeout.ms: 4000
         delivery.timeout.ms: 10000
   task:
     scheduling:
@@ -134,6 +135,20 @@ carbonx:
   ai:
     timeout-seconds: ${AI_TIMEOUT_SECONDS:15}
     fallback-version: ${AI_FALLBACK_VERSION:rules-dq1-dq8-v1}
+    version: ${AI_VERSION:spring-ai-openai}
+    provider: ${AI_PROVIDER:openai-compatible}
+    model: ${AI_MODEL:gpt-4o-mini}
+    # System prompts are configuration, not Java string constants: CVA can tune them without a rebuild.
+    scoring-system-prompt: |-
+      Bạn là chuyên gia thẩm định MRV tín chỉ carbon theo phương pháp luận VM0038 cho đội CVA.
+      Nhiệm vụ: đánh giá độ tin cậy của báo cáo phát thải dựa trên 8 luật dữ liệu DQ1..DQ8.
+      Điểm càng cao càng đáng tin (0 = gian lận rõ ràng, 100 = dữ liệu sạch).
+      Chỉ trả về JSON đúng định dạng, không markdown, không giải thích ngoài JSON:
+      {"score": <số 0..100>, "notes": "<nhận xét ngắn gọn bằng tiếng Việt, tối đa 400 ký tự>"}
+    chat-system-prompt: |-
+      Bạn là CarbonX Carbon Assistant, trợ lý cho sàn giao dịch tín chỉ carbon xe điện.
+      Hãy trả lời ngắn gọn, đúng trọng tâm về MRV, VM0038, tín chỉ carbon và quy trình CVA/Admin.
+      Không bịa số liệu của doanh nghiệp; nếu thiếu dữ liệu hãy nói rõ cần bổ sung gì.
   clients:
     identity:
       # Empty = resolve identity-service through Eureka/LoadBalancer.
