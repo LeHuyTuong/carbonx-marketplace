@@ -47,6 +47,17 @@ const TYPE_LABELS: Record<string, string> = {
   RETIRE_CREDIT: 'Triệt tiêu tín chỉ',
 }
 
+interface AdminOrder {
+  id: number
+  orderCode: string
+  batchId: number | null
+  quantity: number
+  grossAmount: number
+  platformFee: number
+  status: string
+  settledAt?: string | null
+}
+
 export function AdminTransactionsPage() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('ALL')
@@ -56,6 +67,14 @@ export function AdminTransactionsPage() {
     queryKey: ['admin', 'transactions'],
     queryFn: async () => {
       const data = await api.get<LedgerTxn[]>('/wallet/transactions')
+      return Array.isArray(data) ? data : []
+    },
+  })
+
+  const ordersQuery = useQuery({
+    queryKey: ['admin', 'orders'],
+    queryFn: async () => {
+      const data = await api.get<AdminOrder[]>('/trading/orders/all')
       return Array.isArray(data) ? data : []
     },
   })
@@ -90,7 +109,10 @@ export function AdminTransactionsPage() {
           <Button
             variant="outline"
             leftIcon={<RefreshCw className="size-4" />}
-            onClick={() => void txnsQuery.refetch()}
+            onClick={() => {
+              void txnsQuery.refetch()
+              void ordersQuery.refetch()
+            }}
           >
             Làm mới
           </Button>
@@ -114,6 +136,52 @@ export function AdminTransactionsPage() {
           <p className="mt-1 text-xs text-ink-500">Nhấn Chi tiết để xem mã lô & đơn hàng</p>
         </div>
       </div>
+
+      <SectionCard
+        title="Đơn mua trên sàn"
+        description="Đơn của mọi doanh nghiệp, do trading-service ghi nhận — Admin xem được ngay cả khi ví của Admin không có dòng tiền."
+      >
+        {ordersQuery.isPending ? (
+          <QueryLoading />
+        ) : ordersQuery.isError ? (
+          <QueryError onRetry={() => void ordersQuery.refetch()} />
+        ) : (ordersQuery.data ?? []).length === 0 ? (
+          <EmptyState
+            icon={ReceiptText}
+            title="Chưa có đơn mua nào"
+            description="Các đơn thành công sẽ hiện ở đây với mã đơn, số tín chỉ, phí sàn và thời gian."
+          />
+        ) : (
+          <div className="scrollbar-thin overflow-x-auto p-5">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-ink-200 text-xs uppercase tracking-wide text-ink-500">
+                  <th className="pb-3 font-semibold">Mã đơn</th>
+                  <th className="pb-3 font-semibold">Lô tín chỉ</th>
+                  <th className="pb-3 font-semibold">Số lượng</th>
+                  <th className="pb-3 font-semibold">Tổng tiền</th>
+                  <th className="pb-3 font-semibold">Phí sàn</th>
+                  <th className="pb-3 font-semibold">Trạng thái</th>
+                  <th className="pb-3 font-semibold">Thời gian</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {(ordersQuery.data ?? []).map((order) => (
+                  <tr key={order.id} className="text-ink-700">
+                    <td className="py-3 font-mono text-xs text-ink-600">{order.orderCode}</td>
+                    <td className="py-3 text-xs text-ink-600">{order.batchId ?? '—'}</td>
+                    <td className="py-3 font-mono tabular-nums text-ink-900">{formatNumber(order.quantity)}</td>
+                    <td className="py-3 font-mono font-semibold tabular-nums text-ink-900">{formatUsd(order.grossAmount)}</td>
+                    <td className="py-3 font-mono tabular-nums text-ink-600">{formatUsd(order.platformFee)}</td>
+                    <td className="py-3 text-xs text-ink-700">{order.status}</td>
+                    <td className="py-3 text-xs text-ink-500">{order.settledAt ? formatDate(order.settledAt) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
 
       {txnsQuery.isPending ? (
         <QueryLoading />

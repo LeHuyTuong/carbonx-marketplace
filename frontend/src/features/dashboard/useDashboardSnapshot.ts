@@ -112,29 +112,168 @@ function metric(
   return { key, label, value, hint, unit }
 }
 
+type BffRole = 'admin' | 'cva' | 'company'
+
+const UNAVAILABLE_HINT = 'dữ liệu không sẵn'
+
+interface MetricDefinition {
+  label: string
+  hint: string
+  unit?: string
+}
+
+function normalizeKey(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+}
+
+function aliases(keys: string[], definition: MetricDefinition): Record<string, MetricDefinition> {
+  return Object.fromEntries(keys.map((key) => [key, definition]))
+}
+
+/** BFF trả key/label đa dạng; FE giữ lại nhãn tiếng Việt của từng màn. */
+const METRIC_DEFINITIONS: Record<string, MetricDefinition> = {
+  ...aliases(['users', 'totalusers', 'usercount', 'accounts', 'totalaccounts'], {
+    label: 'Người dùng', hint: 'Tổng tài khoản',
+  }),
+  ...aliases(['withdrawals', 'pendingwithdrawals', 'pendingwithdrawalscount', 'withdrawalrequests'], {
+    label: 'Rút tiền chờ xử lý', hint: 'Yêu cầu ADMIN duyệt',
+  }),
+  ...aliases(['projects', 'totalprojects', 'projectcount'], {
+    label: 'Dự án', hint: 'Tổng dự án',
+  }),
+  ...aliases(['listings', 'totallistings', 'listingcount', 'marketplacelistings'], {
+    label: 'Tin đăng', hint: 'Tổng tin trên sàn',
+  }),
+  ...aliases(['vehicles', 'vehiclecount', 'registeredvehicles'], {
+    label: 'Xe điện đã đăng ký', hint: 'Phương tiện của tôi', unit: 'xe',
+  }),
+  ...aliases(['wallet', 'walletbalance', 'balance'], {
+    label: 'Số dư ví', hint: 'Khả dụng để mua tín chỉ', unit: 'USD',
+  }),
+  ...aliases(['price', 'averageprice', 'pricepercredit'], {
+    label: 'Giá tín chỉ TB', hint: 'Tham khảo marketplace', unit: 'USD',
+  }),
+  ...aliases(['formula', 'payoutformula', 'unitpricepercredit', 'payoutunitprice'], {
+    label: 'Đơn giá chia chủ xe', hint: 'Theo chính sách công ty', unit: 'USD',
+  }),
+  ...aliases(['pendingreports', 'reportspending', 'pendingemissionreports', 'pendingreportcount'], {
+    label: 'Báo cáo chờ thẩm định', hint: 'Cần CVA xử lý',
+  }),
+  ...aliases(['pendingapplications', 'pendingapplicationscount', 'applications'], {
+    label: 'Đơn chờ duyệt', hint: 'Đơn đăng ký dự án',
+  }),
+  ...aliases(['pendingprojects', 'projectsunderreview'], {
+    label: 'Dự án đang theo dõi', hint: 'Danh mục dự án',
+  }),
+  ...aliases(['issuedcredits', 'creditsissued', 'mintedcredits', 'totalmintedcredits'], {
+    label: 'Tín chỉ đã cấp', hint: 'Lũy kế hệ thống', unit: 'tín chỉ',
+  }),
+  ...aliases(['retiredcredits', 'totalretiredcredits'], {
+    label: 'Tín chỉ đã triệt tiêu', hint: 'Lũy kế hệ thống', unit: 'tín chỉ',
+  }),
+  ...aliases(['issuancequeue', 'level2issuancequeuecount', 'pendingissuance'], {
+    label: 'Hồ sơ chờ phát hành', hint: 'Duyệt cấp 2',
+  }),
+  ...aliases(['outbox', 'deadletter'], {
+    label: 'Outbox chờ xử lý', hint: 'Hàng đợi sự kiện',
+  }),
+  ...aliases(['orders', 'pendingorders', 'totalorders'], {
+    label: 'Đơn hàng', hint: 'Đơn trên sàn',
+  }),
+  ...aliases(['gmv', 'marketplacegmv', 'totalmarketplacegmv'], {
+    label: 'Tổng GMV sàn', hint: 'Tổng giao dịch', unit: 'USD',
+  }),
+  ...aliases(['platformfee', 'totalplatformfeecollected'], {
+    label: 'Phí nền tảng', hint: 'Đã thu', unit: 'USD',
+  }),
+  ...aliases(['creditbatches', 'batches', 'batchcount'], {
+    label: 'Lô tín chỉ', hint: 'Số lô đã phát hành', unit: 'lô',
+  }),
+  ...aliases(['aiscore', 'aiprescore', 'aiscoreavailable'], {
+    label: 'Điểm AI', hint: 'Gợi ý thẩm định',
+  }),
+}
+
+const LABEL_DEFINITIONS: Record<string, MetricDefinition> = Object.fromEntries(
+  Object.values(METRIC_DEFINITIONS).map((definition) => [normalizeKey(definition.label), definition]),
+)
+
+/** `degraded` có thể là tên metric hoặc tên service phụ bị lỗi. */
+const WIDGET_GROUPS: Record<string, string[]> = {
+  ledger: ['wallet', 'walletbalance', 'balance', 'formula', 'payoutformula', 'withdrawals', 'pendingwithdrawals', 'platformfee', 'totalplatformfeecollected', 'gmv', 'marketplacegmv'],
+  mrv: ['projects', 'totalprojects', 'pendingreports', 'pendingemissionreports', 'pendingapplications', 'applications'],
+  trading: ['listings', 'totallistings', 'orders', 'pendingorders'],
+  registry: ['issuedcredits', 'mintedcredits', 'totalmintedcredits', 'creditbatches', 'batches', 'retiredcredits'],
+  ai: ['aiscore', 'aiprescore'],
+}
+
+function degradedTargets(degraded: readonly string[]): Set<string> {
+  const targets = new Set<string>()
+  for (const name of degraded) {
+    const normalized = normalizeKey(name)
+    if (!normalized) continue
+    targets.add(normalized)
+    for (const [group, keys] of Object.entries(WIDGET_GROUPS)) {
+      if (normalized.includes(group) || group.includes(normalized)) {
+        keys.forEach((key) => targets.add(key))
+      }
+    }
+  }
+  return targets
+}
+
+function bffMetrics(raw: unknown, degraded: readonly string[]): DashboardMetric[] {
+  if (!Array.isArray(raw)) return []
+  const degradedKeys = degradedTargets(degraded)
+  return raw.filter(isRaw).map((item, index) => {
+    const key = typeof item.key === 'string' && item.key.trim() ? item.key.trim() : `metric-${index + 1}`
+    const normalizedKey = normalizeKey(key)
+    const normalizedLabel = normalizeKey(item.label)
+    const definition =
+      METRIC_DEFINITIONS[normalizedKey] ??
+      LABEL_DEFINITIONS[normalizedLabel] ??
+      METRIC_DEFINITIONS[normalizedLabel]
+    const normalizedDefinitionLabel = definition ? normalizeKey(definition.label) : ''
+    const isDegraded =
+      degradedKeys.has(normalizedKey) ||
+      degradedKeys.has(normalizedLabel) ||
+      degradedKeys.has(normalizedDefinitionLabel) ||
+      (normalizedKey.length >= 3 && [...degradedKeys].some((name) => name.length >= 3 && normalizedKey.includes(name)))
+
+    const parsed = toNumber(item.value, Number.NaN)
+    const value = isDegraded || !Number.isFinite(parsed) ? null : parsed
+    const label = definition?.label ?? (typeof item.label === 'string' && item.label.trim() ? item.label.trim() : key)
+    const unit = typeof item.unit === 'string' && item.unit.trim() ? item.unit.trim() : definition?.unit
+    return metric(key, label, value, isDegraded ? UNAVAILABLE_HINT : definition?.hint ?? '', unit)
+  })
+}
+
+async function loadBffDashboard(role: BffRole): Promise<DashboardSnapshot> {
+  // Route BFF là /api/web/**; api client có base /api/v1 nên phải override.
+  const payload = await api.get<unknown>(`/api/web/dashboard/${role}`, undefined, { baseURL: '' })
+  const raw = isRaw(payload) ? payload : {}
+  const degraded = Array.isArray(raw.degraded)
+    ? raw.degraded.filter((name): name is string => typeof name === 'string')
+    : []
+  return {
+    metrics: bffMetrics(raw.metrics, degraded),
+    trend: [],
+    breakdown: [],
+    recent: [],
+  }
+}
+
 async function safeGet(url: string, config?: { baseURL?: string }): Promise<unknown> {
   try {
     return await api.get<unknown>(url, undefined, config)
   } catch {
     return null
   }
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  AVAILABLE: 'Đang mở bán',
-  SOLD: 'Đã bán hết',
-  CANCELLED: 'Đã huỷ',
-  EXPIRED: 'Hết hạn',
-  SUBMITTED: 'Chờ thẩm định',
-  UNDER_REVIEW: 'Đang thẩm định',
-  CVA_APPROVED: 'CVA đã duyệt',
-  ADMIN_APPROVED: 'Admin đã duyệt',
-  CREDIT_ISSUED: 'Đã cấp tín chỉ',
-  PAID_OUT: 'Đã chi trả',
-  PENDING: 'Chờ duyệt',
-  APPROVED: 'Đã duyệt',
-  SUCCEEDED: 'Đã chi trả',
-  REJECTED: 'Từ chối',
 }
 
 async function load(role: Role): Promise<DashboardSnapshot> {
@@ -162,74 +301,8 @@ async function load(role: Role): Promise<DashboardSnapshot> {
     }
   }
 
-  if (role === 'COMPANY') {
-    const [listings, wallet, projects, formula] = await Promise.all([
-      safeGet('/marketplace'),
-      safeGet('/wallet'),
-      safeGet('/projects'),
-      safeGet('/companies/payout-formula'),
-    ])
-    const listingItems = itemsFrom(listings)
-    return {
-      metrics: [
-        metric('listings', 'Tin đăng hoạt động', countOf(listings), 'Tin đang mở bán'),
-        metric('wallet', 'Số dư ví', numberFrom(wallet, ['balance']), 'Khả dụng để mua tín chỉ', 'USD'),
-        metric('projects', 'Dự án trên sàn', countOf(projects), 'Cơ hội đăng ký'),
-        metric('formula', 'Đơn giá chia chủ xe', numberFrom(formula, ['unitPricePerCredit', 'pricePerCredit', 'unitPrice']), 'Theo chính sách công ty', 'USD'),
-      ],
-      trend: buildTrend([listings]),
-      breakdown: groupByKey(listingItems, ['status'], STATUS_LABELS),
-      breakdownTitle: 'Tin đăng theo trạng thái',
-      breakdownDescription: 'Tình trạng các lô tín chỉ trên sàn',
-      recent: listingItems.slice(0, 5).map((item, index) => mapActivity(item, index)),
-    }
-  }
-
-  if (role === 'CVA') {
-    const [cards, reports, applications, projects] = await Promise.all([
-      Promise.resolve({}),
-      safeGet('/reports/list-cva-check'),
-      safeGet('/project-applications/pending-cva'),
-      safeGet('/projects'),
-    ])
-    const reportItems = itemsFrom(reports)
-    const appItems = itemsFrom(applications)
-    return {
-      metrics: [
-        metric('pending-reports', 'Báo cáo chờ thẩm định', countOf(reports) ?? numberFrom(cards, ['pendingReports', 'reportsPending']), 'Cần CVA xử lý'),
-        metric('pending-applications', 'Đơn chờ duyệt', countOf(applications), 'Đơn đăng ký dự án'),
-        metric('projects', 'Dự án đang theo dõi', numberFrom(cards, ['pendingProjects']) ?? countOf(projects), 'Danh mục dự án'),
-        metric('issued-credits', 'Tín chỉ đã cấp', numberFrom(cards, ['issuedCredits', 'creditsIssued']), 'Lũy kế hệ thống', 'tín chỉ'),
-      ],
-      trend: buildTrend([reports, applications]),
-      breakdown: groupByKey([...reportItems, ...appItems], ['status'], STATUS_LABELS),
-      breakdownTitle: 'Hồ sơ & Báo cáo theo trạng thái',
-      breakdownDescription: 'Phân loại hàng đợi thẩm định độc lập',
-      recent: reportItems.slice(0, 5).map((item, index) => mapActivity(item, index)),
-    }
-  }
-
-  const [users, withdrawals, projects, listings] = await Promise.all([
-    safeGet('/users'),
-    safeGet('/withdrawal/admin'),
-    safeGet('/projects'),
-    safeGet('/marketplace'),
-  ])
-  const withdrawalItems = itemsFrom(withdrawals)
-  const listingItems = itemsFrom(listings)
-  return {
-    metrics: [
-      metric('users', 'Người dùng', countOf(users), 'Tổng tài khoản'),
-      metric('withdrawals', 'Rút tiền chờ xử lý', countOf(withdrawals), 'Yêu cầu ADMIN duyệt'),
-      metric('projects', 'Dự án', countOf(projects), 'Tổng dự án'),
-      metric('listings', 'Tin đăng', countOf(listings), 'Tổng tin trên sàn'),
-    ],
-    trend: buildTrend([withdrawals, listings]),
-    breakdown: groupByKey(withdrawalItems.length ? withdrawalItems : listingItems, ['status'], STATUS_LABELS),
-    breakdownTitle: withdrawalItems.length ? 'Lệnh rút tiền theo trạng thái' : 'Tin đăng theo trạng thái',
-    breakdownDescription: 'Tổng hợp trạng thái xử lý trên hệ thống',
-    recent: withdrawalItems.slice(0, 5).map((item, index) => mapActivity(item, index)),
-  }
+  const bffRole: BffRole = role === 'ADMIN' ? 'admin' : role === 'CVA' ? 'cva' : 'company'
+  return loadBffDashboard(bffRole)
 }
 
 export function useDashboardSnapshot(role: Role) {

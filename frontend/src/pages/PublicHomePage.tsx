@@ -48,9 +48,9 @@ export function PublicHomePage() {
   const totalCredits = listings.reduce((sum, item) => sum + item.availableQuantity, 0)
 
   return (
-    <div className="bg-white">
+    <div className="bg-transparent">
       {/* Clean Climate-Exchange Hero */}
-      <section className="relative border-b border-ink-200 bg-gradient-to-b from-brand-50/60 via-white to-white">
+      <section className="relative border-b border-ink-200 bg-gradient-to-b from-brand-50/90 via-brand-50/35 to-ink-100">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:28px_28px] opacity-35"
@@ -61,7 +61,7 @@ export function PublicHomePage() {
               <span className="size-2 rounded-full bg-brand-500 motion-safe:animate-pulse" />
               Sổ đăng ký &amp; Sàn giao dịch tín chỉ carbon xe điện · Việt Nam
             </p>
-            <h1 className="animate-fade-up-delay-1 mt-4 text-balance break-words font-extrabold text-4xl leading-[1.14] tracking-tight text-ink-900 sm:text-5xl lg:text-6xl">
+            <h1 className="animate-fade-up-delay-1 mt-4 text-balance break-words font-extrabold text-4xl leading-[1.3] tracking-tight text-ink-900 sm:text-5xl lg:text-6xl">
               Thị trường tín chỉ carbon xe điện{' '}
               <span className="text-brand-600">đo lường &amp; kiểm chứng.</span>
             </h1>
@@ -147,15 +147,15 @@ export function PublicHomePage() {
         </div>
       </section>
 
-      {/* Live Carbon Ticker Marquee */}
+      {/* Live Carbon Ticker */}
       {listings.length > 0 && (
         <div
           aria-label="Bảng giá tín chỉ carbon trực tiếp"
-          className="overflow-hidden border-b border-ink-200 bg-ink-900 py-2.5 text-white"
+          className="overflow-x-auto border-b border-ink-200 bg-ink-900 py-2.5 text-white"
         >
-          <div className="animate-marquee flex items-center gap-8 px-4 font-mono text-xs">
-            {[...listings, ...listings, ...listings].map((item, index) => (
-              <div key={`${item.listingId}-${index}`} className="flex shrink-0 items-center gap-2.5">
+          <div className="mx-auto flex w-max items-center gap-8 px-4 font-mono text-xs">
+            {listings.map((item) => (
+              <div key={item.listingId} className="flex shrink-0 items-center gap-2.5">
                 <span className="size-1.5 rounded-full bg-brand-400" />
                 <span className="font-semibold text-white">{item.projectTitle}</span>
                 <span className="text-brand-300">{formatUsd(item.pricePerCredit)}/tCO₂e</span>
@@ -167,7 +167,7 @@ export function PublicHomePage() {
       )}
 
       {/* 4-Step Registry Pipeline */}
-      <section className="border-b border-ink-200 bg-white">
+      <section className="border-b border-ink-200 bg-ink-100/80">
         <div className="mx-auto min-w-0 w-full max-w-[1680px] px-4 py-12 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -238,7 +238,7 @@ export function PublicHomePage() {
       </section>
 
       {/* Live Carbon Projects */}
-      <section id="du-an" className="scroll-mt-20 border-t border-ink-200 bg-white">
+      <section id="du-an" className="scroll-mt-20 border-t border-ink-200 bg-ink-100">
         <div className="mx-auto min-w-0 w-full max-w-[1680px] px-4 py-14 sm:px-6 lg:px-8">
           <div className="mb-6 min-w-0">
             <p className="font-mono text-xs font-semibold uppercase tracking-widest text-brand-600">
@@ -300,7 +300,7 @@ export function PublicHomePage() {
             <p className="font-mono text-xs font-semibold uppercase tracking-widest text-brand-100">
               Sổ đăng ký CarbonX
             </p>
-            <h2 className="mt-2 font-bold text-3xl tracking-tight text-white">
+            <h2 className="mt-2 text-balance font-bold text-3xl leading-[1.3] tracking-tight text-white">
               Sẵn sàng tham gia thị trường tín chỉ carbon minh bạch?
             </h2>
             <p className="mt-2 text-sm text-white/90">
