@@ -136,8 +136,11 @@ public class OrderSagaTransactionSteps {
                                 String reason) {
         orchestrator.transitionState(sagaId, OrderSagaState.COMPENSATING, OrderSagaState.COMPENSATED,
                 failedStep, reason);
-        String orderCode = orderRepository.findById(orderId).map(TradeOrder::orderCode).orElse(null);
-        outbox.append(new OrderCompensatedEvent(sagaId, orderId, orderCode, listingId, failedStep.name(), reason));
+        TradeOrder order = orderId != null ? orderRepository.findById(orderId).orElse(null) : null;
+        String orderCode = order != null ? order.orderCode() : null;
+        Long buyerCompanyId = order != null ? order.buyerCompanyId() : null;
+        outbox.append(new OrderCompensatedEvent(sagaId, orderId, orderCode, listingId,
+                buyerCompanyId, failedStep.name(), reason));
     }
 
     /** Resolves an order's reserved quantity for scheduled timeout recovery. */

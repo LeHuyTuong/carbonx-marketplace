@@ -184,6 +184,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      LEDGER_SERVICE_URL: http://ledger-service:8085
+      REGISTRY_SERVICE_URL: http://registry-service:8083
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -200,6 +202,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      LEDGER_SERVICE_URL: http://ledger-service:8085
+      REGISTRY_SERVICE_URL: http://registry-service:8083
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -214,6 +218,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/carbonx_notification?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      SPRING_DATA_REDIS_HOST: redis
       JWT_SECRET: ${JWT_SECRET}
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888

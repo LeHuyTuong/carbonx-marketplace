@@ -56,8 +56,13 @@ public final class IntegrationEvents {
 
     public record OrderCompensatedEvent(
             String sagaId, Long orderId, String orderCode, Long listingId,
-            String failedStep, String reason
+            Long buyerCompanyId, String failedStep, String reason
     ) implements DomainEvent {
+        public OrderCompensatedEvent(String sagaId, Long orderId, String orderCode, Long listingId,
+                                     String failedStep, String reason) {
+            this(sagaId, orderId, orderCode, listingId, null, failedStep, reason);
+        }
+
         @Override
         public String aggregateType() { return IntegrationAggregateType.ORDER_SAGA.wireName(); }
         @Override
@@ -68,8 +73,14 @@ public final class IntegrationEvents {
 
     public record ProfitDistributedEvent(
             Long distributionId, Long sourceReportId, Long creditBatchId, String batchCode,
-            String period, int recipientCount, BigDecimal totalPayoutUsd
+            Long companyId, String period, int recipientCount, BigDecimal totalPayoutUsd
     ) implements DomainEvent {
+        public ProfitDistributedEvent(Long distributionId, Long sourceReportId, Long creditBatchId,
+                                      String batchCode, String period, int recipientCount,
+                                      BigDecimal totalPayoutUsd) {
+            this(distributionId, sourceReportId, creditBatchId, batchCode, null, period, recipientCount, totalPayoutUsd);
+        }
+
         @Override
         public String aggregateType() { return IntegrationAggregateType.PROFIT_DISTRIBUTION.wireName(); }
         @Override

@@ -15,4 +15,6 @@ public interface TradeOrderJpaRepository extends JpaRepository<TradeOrderJpaEnti
     List<TradeOrderJpaEntity> findByBuyerCompanyIdOrderByIdDesc(Long buyerCompanyId);
 
     List<TradeOrderJpaEntity> findByListingIdOrderByIdAsc(Long listingId);
+
+    List<TradeOrderJpaEntity> findAllByOrderByIdDesc();
 }

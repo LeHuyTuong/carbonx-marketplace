@@ -57,4 +57,13 @@ public class OrderController {
                 .map(OrderResponse::from)
                 .toList();
     }
+
+    @GetMapping("/all")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "All orders for the admin transaction ledger (newest first)")
+    public List<OrderResponse> allOrders() {
+        return tradingQueryUseCase.listAllOrders().stream()
+                .map(OrderResponse::from)
+                .toList();
+    }
 }

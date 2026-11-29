@@ -1,0 +1,8 @@
+# RemoteSagaGateway & RegistryHoldingProjectionAdapter own CircuitBreaker + Retry + 4xx mapping.
+# Disable OpenFeign's implicit CircuitBreaker wrapper so FeignExceptions are translated cleanly
+# instead of being masked as "No fallback available.".
+spring:
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: false

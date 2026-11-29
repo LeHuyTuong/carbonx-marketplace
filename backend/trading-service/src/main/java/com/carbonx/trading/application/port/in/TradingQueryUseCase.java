@@ -10,6 +10,8 @@ public interface TradingQueryUseCase {
     List<ListingView> listActiveMarketplace(Long projectIdFilter, String sortBy);
     List<ListingView> listMyListings(Long sellerCompanyId);
     List<OrderView> listMyOrders(Long buyerCompanyId);
+
+    List<OrderView> listAllOrders();
     TradingFeeSetting getTradingFeeSetting();
 
     record ListingView(Long id, Long batchId, String batchCode, String projectTitle, Long sellerCompanyId, long availableQty, Money pricePerCredit, String status) {}

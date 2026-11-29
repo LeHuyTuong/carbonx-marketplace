@@ -29,7 +29,8 @@ public class FeignAuthForwardingInterceptor implements RequestInterceptor {
 
     @Override
     public void apply(RequestTemplate template) {
-        if (isInternalRequest(template) && internalToken != null && !internalToken.isBlank()) {
+        boolean internal = isInternalRequest(template);
+        if (internal && internalToken != null && !internalToken.isBlank()) {
             template.header(InternalServiceAuth.HEADER_NAME, internalToken.trim());
         }
         HttpServletRequest request = currentRequest();
@@ -37,9 +38,11 @@ public class FeignAuthForwardingInterceptor implements RequestInterceptor {
             addTrace(template, MDC.get("traceId"));
             return;
         }
-        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization != null && !authorization.isBlank()) {
-            template.header(HttpHeaders.AUTHORIZATION, authorization);
+        if (!internal) {
+            String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (authorization != null && !authorization.isBlank()) {
+                template.header(HttpHeaders.AUTHORIZATION, authorization);
+            }
         }
         String traceId = request.getHeader(TRACE_HEADER);
         addTrace(template, traceId == null || traceId.isBlank() ? MDC.get("traceId") : traceId);
@@ -48,8 +51,10 @@ public class FeignAuthForwardingInterceptor implements RequestInterceptor {
     private static boolean isInternalRequest(RequestTemplate template) {
         String url = template.url();
         String path = template.path();
+        String targetUrl = template.feignTarget() != null ? template.feignTarget().url() : null;
         return (url != null && url.contains(INTERNAL_PATH_PREFIX))
-                || (path != null && path.contains(INTERNAL_PATH_PREFIX));
+                || (path != null && path.contains(INTERNAL_PATH_PREFIX))
+                || (targetUrl != null && targetUrl.contains(INTERNAL_PATH_PREFIX));
     }
 
     private static void addTrace(RequestTemplate template, String traceId) {

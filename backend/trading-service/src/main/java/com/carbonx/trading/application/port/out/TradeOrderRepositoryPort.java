@@ -16,5 +16,7 @@ public interface TradeOrderRepositoryPort {
 
     List<TradeOrder> findByBuyerCompanyId(Long buyerCompanyId);
 
+    List<TradeOrder> findAll();
+
     List<TradeOrder> findByListingId(Long listingId);
 }

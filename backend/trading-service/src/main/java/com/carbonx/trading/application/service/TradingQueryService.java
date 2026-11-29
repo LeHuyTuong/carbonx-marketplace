@@ -54,6 +54,15 @@ public class TradingQueryService implements TradingQueryUseCase {
     }
 
     @Override
+    public List<OrderView> listAllOrders() {
+        return orderRepository.findAll().stream()
+                .limit(100)
+                .map(order -> new OrderView(order.id(), order.orderCode(), order.batchId(), order.quantity(),
+                        order.grossAmount(), order.platformFee(), order.status().name(), order.settledAt()))
+                .toList();
+    }
+
+    @Override
     public TradingFeeSetting getTradingFeeSetting() {
         return platformSettingRepository.getTradingFeeSetting();
     }

@@ -48,6 +48,13 @@ public class TradeOrderPersistenceAdapter implements TradeOrderRepositoryPort {
     }
 
     @Override
+    public List<TradeOrder> findAll() {
+        return repository.findAllByOrderByIdDesc().stream()
+                .map(TradeOrderJpaEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<TradeOrder> findByListingId(Long listingId) {
         return repository.findByListingIdOrderByIdAsc(listingId).stream()
                 .map(TradeOrderJpaEntity::toDomain)
