@@ -1,6 +1,7 @@
 package com.carbonx.ledger.api;
 
 import com.carbonx.common.domain.Money;
+import com.carbonx.ledger.api.dto.LedgerDtos.HoldRequest;
 import com.carbonx.ledger.api.dto.LedgerDtos.RefundPaymentRequest;
 import com.carbonx.ledger.api.dto.LedgerDtos.SettlePaymentRequest;
 import com.carbonx.ledger.application.port.in.LedgerCommandUseCase;
@@ -39,6 +40,22 @@ public class InternalWalletController {
         ledgerCommandUseCase.settleOrderPayment(request.idempotencyKey(), orderRef,
                 request.buyerUserId(), request.sellerUserId(),
                 Money.of(request.grossAmount()), Money.of(fee));
+    }
+
+    @PostMapping("/hold")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Hold buyer funds for a new exchange order (idempotent)")
+    public void holdForExchange(@Valid @RequestBody HoldRequest request) {
+        ledgerCommandUseCase.holdForExchange(request.idempotencyKey(), request.userId(),
+                Money.of(request.amount()), request.orderRef());
+    }
+
+    @PostMapping("/release")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Release a held amount when an exchange order is cancelled or rejected")
+    public void releaseExchangeHold(@Valid @RequestBody HoldRequest request) {
+        ledgerCommandUseCase.releaseExchangeHold(request.idempotencyKey(), request.userId(),
+                Money.of(request.amount()), request.orderRef());
     }
 
     @PostMapping("/orders/{orderRef}/refund")

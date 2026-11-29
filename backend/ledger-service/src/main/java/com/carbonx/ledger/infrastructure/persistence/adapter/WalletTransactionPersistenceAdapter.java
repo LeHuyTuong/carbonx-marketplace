@@ -103,7 +103,8 @@ public class WalletTransactionPersistenceAdapter implements WalletTransactionRep
     private static BigDecimal computeBalanceBefore(TransactionType type, BigDecimal balanceAfter, BigDecimal amount) {
         return switch (type) {
             case DEPOSIT, ORDER_CREDIT, WITHDRAWAL_REFUND, PROFIT_SHARE -> balanceAfter.subtract(amount);
-            case WITHDRAWAL, ORDER_DEBIT, ORDER_REFUND, PLATFORM_FEE -> balanceAfter.add(amount);
+            case WITHDRAWAL, ORDER_DEBIT, ORDER_REFUND, PLATFORM_FEE, EXCHANGE_HOLD -> balanceAfter.add(amount);
+            case EXCHANGE_RELEASE -> balanceAfter.subtract(amount);
         };
     }
 

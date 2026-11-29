@@ -33,6 +33,9 @@ public class ProfitDistributionJpaEntity {
     @Column(name = "source_report_id", nullable = false, unique = true)
     private Long sourceReportId;
 
+    @Column(name = "idempotency_key", nullable = false, unique = true, length = 128)
+    private String idempotencyKey;
+
     @Column(name = "credit_batch_id", nullable = false)
     private Long creditBatchId;
 

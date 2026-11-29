@@ -118,6 +118,53 @@ public class LedgerCommandService implements LedgerCommandUseCase {
     }
 
     @Override
+    public void holdForExchange(String idempotencyKey, Long userId, Money amount, String orderRef) {
+        requireHoldInput(idempotencyKey, userId, amount);
+        if (txRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {
+            log.info("Exchange hold already processed for key {}", idempotencyKey);
+            return;
+        }
+        Wallet wallet = lockOrCreateWallet(userId);
+        Wallet held;
+        try {
+            held = walletRepository.save(wallet.debit(amount.amount()));
+        } catch (LedgerDomainException ex) {
+            throw LedgerApplicationException.insufficientFunds(ex.getMessage());
+        }
+        txRepository.save(WalletTransaction.record(held, TransactionType.EXCHANGE_HOLD, amount.amount(),
+                parseOrderRef(orderRef), idempotencyKey, "Exchange hold for " + orderRef));
+    }
+
+    @Override
+    public void releaseExchangeHold(String idempotencyKey, Long userId, Money amount, String orderRef) {
+        requireHoldInput(idempotencyKey, userId, amount);
+        if (txRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {
+            return;
+        }
+        Wallet wallet = lockOrCreateWallet(userId);
+        Wallet released = walletRepository.save(wallet.credit(amount.amount()));
+        txRepository.save(WalletTransaction.record(released, TransactionType.EXCHANGE_RELEASE, amount.amount(),
+                parseOrderRef(orderRef), idempotencyKey, "Exchange hold released for " + orderRef));
+    }
+
+    private static void requireHoldInput(String idempotencyKey, Long userId, Money amount) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || userId == null || amount == null) {
+            throw LedgerApplicationException.badRequest("idempotencyKey, userId and amount are required");
+        }
+    }
+
+    private static Long parseOrderRef(String orderRef) {
+        if (orderRef == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(orderRef);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    @Override
     public String initiateDeposit(Long userId, Money amount, String provider) {
         Wallet wallet = lockOrCreateWallet(userId);
         Wallet updated = walletRepository.save(wallet.credit(amount.amount()));

@@ -8,5 +8,7 @@ public enum TransactionType {
     ORDER_CREDIT,
     ORDER_REFUND,
     PROFIT_SHARE,
-    PLATFORM_FEE
+    PLATFORM_FEE,
+    EXCHANGE_HOLD,
+    EXCHANGE_RELEASE
 }

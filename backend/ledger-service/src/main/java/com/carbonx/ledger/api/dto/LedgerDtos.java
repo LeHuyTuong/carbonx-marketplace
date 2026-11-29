@@ -39,5 +39,11 @@ public final class LedgerDtos {
             @NotNull Long sourceReportId,
             String idempotencyKey) {}
 
+    public record HoldRequest(
+            @NotBlank String idempotencyKey,
+            @NotNull Long userId,
+            @NotNull @DecimalMin("0.0001") BigDecimal amount,
+            String orderRef) {}
+
     public record IdResponse(Long id) {}
 }

@@ -19,26 +19,32 @@ public class ProfitDistributionPersistenceAdapter implements ProfitDistributionR
 
     @Override
     public Optional<ProfitDistribution> findByIdempotencyKey(String idempotencyKey) {
-        return Optional.empty();
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByIdempotencyKey(idempotencyKey.trim()).map(this::toDomain);
     }
 
     @Override
     public List<ProfitDistribution> findByCompanyIdOrdered(Long companyId) {
         return repository.findByCompanyIdOrderByIdDesc(companyId).stream()
-                .map(ProfitDistributionPersistenceAdapter::toDomain)
+                .map(this::toDomain)
                 .toList();
     }
 
     @Override
     public List<ProfitDistribution> findAllOrdered() {
         return repository.findAllByOrderByIdDesc().stream()
-                .map(ProfitDistributionPersistenceAdapter::toDomain)
+                .map(this::toDomain)
                 .toList();
     }
 
     @Override
     public ProfitDistribution save(ProfitDistribution d) {
-        Optional<ProfitDistributionJpaEntity> existing = repository.findBySourceReportId(d.sourceReportId());
+        Optional<ProfitDistributionJpaEntity> byKey = d.idempotencyKey() == null || d.idempotencyKey().isBlank()
+                ? Optional.empty()
+                : repository.findByIdempotencyKey(d.idempotencyKey().trim());
+        Optional<ProfitDistributionJpaEntity> existing = byKey.or(() -> repository.findBySourceReportId(d.sourceReportId()));
         if (existing.isPresent()) {
             return toDomain(existing.get());
         }
@@ -46,8 +52,9 @@ public class ProfitDistributionPersistenceAdapter implements ProfitDistributionR
                 .id(d.id())
                 .companyId(d.companyId())
                 .sourceReportId(d.sourceReportId())
+                .idempotencyKey(d.idempotencyKey())
                 .creditBatchId(0L)
-                .batchCodeSnap("REPORT-" + d.sourceReportId())
+                .batchCodeSnap(d.idempotencyKey())
                 .period("N/A")
                 .unitPricePerCredit(BigDecimal.ZERO)
                 .totalPayoutUsd(d.totalAmount())
@@ -57,8 +64,8 @@ public class ProfitDistributionPersistenceAdapter implements ProfitDistributionR
         return toDomain(saved);
     }
 
-    private static ProfitDistribution toDomain(ProfitDistributionJpaEntity e) {
+    private ProfitDistribution toDomain(ProfitDistributionJpaEntity e) {
         return new ProfitDistribution(e.getId(), e.getCompanyId(), e.getSourceReportId(),
-                "REPORT-" + e.getSourceReportId(), e.getTotalPayoutUsd(), 0, e.getStatus(), e.getCreatedAt());
+                e.getIdempotencyKey(), e.getTotalPayoutUsd(), 0, e.getStatus(), e.getCreatedAt());
     }
 }

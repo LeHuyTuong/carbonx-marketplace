@@ -8,6 +8,7 @@ import java.util.Optional;
 
 public interface ProfitDistributionJpaRepository extends JpaRepository<ProfitDistributionJpaEntity, Long> {
     Optional<ProfitDistributionJpaEntity> findBySourceReportId(Long sourceReportId);
+    Optional<ProfitDistributionJpaEntity> findByIdempotencyKey(String idempotencyKey);
     List<ProfitDistributionJpaEntity> findByCompanyIdOrderByIdDesc(Long companyId);
     List<ProfitDistributionJpaEntity> findAllByOrderByIdDesc();
 }
