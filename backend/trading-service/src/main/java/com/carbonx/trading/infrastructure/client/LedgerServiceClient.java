@@ -16,6 +16,12 @@ import java.math.BigDecimal;
         path = "/api/v1/internal/wallets")
 public interface LedgerServiceClient {
 
+    @PostMapping("/hold")
+    void holdForExchange(@RequestBody HoldRequest request);
+
+    @PostMapping("/release")
+    void releaseExchangeHold(@RequestBody HoldRequest request);
+
     @PostMapping("/orders/{orderRef}/settle")
     void settleOrderPayment(@PathVariable("orderRef") Long orderRef, @RequestBody SettlePaymentRequest request);
 
@@ -27,5 +33,8 @@ public interface LedgerServiceClient {
     }
 
     record RefundPaymentRequest(String idempotencyKey, String reason) {
+    }
+
+    record HoldRequest(String idempotencyKey, Long userId, BigDecimal amount, String orderRef) {
     }
 }

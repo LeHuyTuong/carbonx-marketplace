@@ -54,6 +54,9 @@ carbonx:
       # Fail-closed: no default secret. The service refuses to start with fewer than 32 bytes.
       secret: ${JWT_SECRET:}
       issuer: ${JWT_ISSUER:carbonx-identity}
+  trading:
+    # Default commission rate before an ADMIN persists trading.fee_rate in platform_settings.
+    default-fee-rate: ${TRADING_DEFAULT_FEE_RATE:0.0500}
   saga:
     recovery-interval-ms: ${SAGA_RECOVERY_INTERVAL_MS:30000}
     recovery-batch-size: ${SAGA_RECOVERY_BATCH_SIZE:50}

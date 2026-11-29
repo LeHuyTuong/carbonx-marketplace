@@ -13,7 +13,9 @@ public enum TradingErrorCode {
     /** The saga rolled back; a retried request cannot succeed without a new idempotency key. */
     SAGA_COMPENSATED(HttpStatus.CONFLICT),
     /** A remote saga step (ledger/registry) is unavailable; the caller may retry the same key. */
-    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE);
+    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
+    /** Remote service rejected the request (e.g. insufficient funds). */
+    INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_ENTITY);
 
     private final HttpStatus status;
 

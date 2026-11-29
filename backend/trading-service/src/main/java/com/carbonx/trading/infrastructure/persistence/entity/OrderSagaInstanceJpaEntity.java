@@ -1,5 +1,6 @@
 package com.carbonx.trading.infrastructure.persistence.entity;
 
+import com.carbonx.common.persistence.AuditableJpaEntity;
 import com.carbonx.trading.domain.saga.OrderSagaState;
 import com.carbonx.trading.domain.saga.OrderSagaStep;
 import com.carbonx.trading.domain.saga.SagaInstance;
@@ -19,7 +20,7 @@ import java.time.Instant;
 @Table(name = "order_saga_instances")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class OrderSagaInstanceJpaEntity {
+public class OrderSagaInstanceJpaEntity extends AuditableJpaEntity {
 
     @Id
     @Column(name = "saga_id", nullable = false, length = 64)
@@ -51,12 +52,6 @@ public class OrderSagaInstanceJpaEntity {
 
     @Column(name = "trace_id", length = 64)
     private String traceId;
-
-    @Column(name = "created_at", insertable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", insertable = false, updatable = false)
-    private Instant updatedAt;
 
     public static OrderSagaInstanceJpaEntity empty() {
         return new OrderSagaInstanceJpaEntity();

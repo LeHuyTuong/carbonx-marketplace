@@ -1,6 +1,7 @@
 package com.carbonx.trading.infrastructure.persistence.entity;
 
 import com.carbonx.common.domain.Money;
+import com.carbonx.common.persistence.AuditableJpaEntity;
 import com.carbonx.trading.domain.order.ListingStatus;
 import com.carbonx.trading.domain.order.MarketListing;
 import jakarta.persistence.Column;
@@ -22,7 +23,7 @@ import java.time.Instant;
 @Table(name = "market_listings")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class MarketListingJpaEntity {
+public class MarketListingJpaEntity extends AuditableJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -64,12 +65,6 @@ public class MarketListingJpaEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
-
-    @Column(name = "created_at", insertable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", insertable = false, updatable = false)
-    private Instant updatedAt;
 
     public static MarketListingJpaEntity empty() {
         return new MarketListingJpaEntity();

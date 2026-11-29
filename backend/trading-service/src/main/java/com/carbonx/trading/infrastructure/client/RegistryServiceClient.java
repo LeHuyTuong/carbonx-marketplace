@@ -32,6 +32,12 @@ public interface RegistryServiceClient {
     record TransferRequest(String idempotencyKey, Long buyerCompanyId, long quantity, String orderRef) {
     }
 
+    @PostMapping("/{holdingId}/reverse-transfer")
+    void reverseTransfer(@PathVariable("holdingId") Long holdingId, @RequestBody ReverseTransferRequest request);
+
     record TransferResponse(Long buyerHoldingId, Long batchId, long serialStart, long serialEnd) {
+    }
+
+    record ReverseTransferRequest(String idempotencyKey, Long buyerCompanyId, long quantity, long serialStart) {
     }
 }

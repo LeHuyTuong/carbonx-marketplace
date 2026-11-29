@@ -14,7 +14,6 @@ public record TradingFeeSetting(
         Instant updatedAt
 ) {
 
-    public static final BigDecimal DEFAULT_FEE_RATE = new BigDecimal("0.0500");
     public static final BigDecimal MAX_FEE_RATE = new BigDecimal("0.5000");
 
     public TradingFeeSetting {

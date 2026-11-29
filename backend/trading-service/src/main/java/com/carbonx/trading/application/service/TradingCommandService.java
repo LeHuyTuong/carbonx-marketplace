@@ -39,14 +39,13 @@ public class TradingCommandService implements TradingCommandUseCase {
     private final PlatformSettingRepositoryPort platformSettingRepository;
 
     @Override
-    public Long createListing(Long sellerCompanyId, Long holdingId, long quantity, Money pricePerCredit,
-                              Instant expiresAt) {
-        return createListing(sellerCompanyId, sellerCompanyId, holdingId, quantity, pricePerCredit, expiresAt);
-    }
-
-    @Override
-    public Long createListing(Long sellerCompanyId, Long sellerUserId, Long holdingId, long quantity,
-                              Money pricePerCredit, Instant expiresAt) {
+    public Long createListing(CreateListingCommand command) {
+        Long sellerCompanyId = command.sellerCompanyId();
+        Long sellerUserId = command.sellerUserId();
+        Long holdingId = command.holdingId();
+        long quantity = command.quantity();
+        Money pricePerCredit = command.pricePerCredit();
+        Instant expiresAt = command.expiresAt();
         if (sellerCompanyId == null) {
             throw TradingApplicationException.forbidden("Authentication is required");
         }
@@ -111,19 +110,35 @@ public class TradingCommandService implements TradingCommandUseCase {
     }
 
     @Override
-    public Long executeInstantBuyOrderSaga(String idempotencyKey, Long buyerCompanyId, Long buyerUserId,
-                                           Long listingId, long quantity) {
-        return orderSagaService.executeInstantBuy(idempotencyKey, buyerCompanyId, buyerUserId, listingId, quantity);
+    public Long executeInstantBuyOrderSaga(ExecuteOrderCommand command) {
+        return orderSagaService.executeInstantBuy(command.idempotencyKey(), command.buyerCompanyId(),
+                command.buyerUserId(), command.listingId(), command.quantity());
     }
 
     @Override
     @Transactional
-    public TradingFeeSetting updateTradingFeeRate(Long adminUserId, BigDecimal feeRate) {
+    public TradingFeeSetting updateTradingFeeRate(UpdateTradingFeeCommand command) {
+        Long adminUserId = command.adminUserId();
         if (adminUserId == null) {
             throw TradingApplicationException.forbidden("Authentication is required");
         }
+        BigDecimal feeRate = resolveFeeRate(command);
         TradingFeeSetting saved = platformSettingRepository.saveTradingFeeRate(adminUserId, feeRate);
         log.info("Admin {} updated trading fee rate to {}", adminUserId, saved.feeRate());
         return saved;
+    }
+
+    /** Accepts either a decimal rate (0.035) or a percent (3.5), exactly once, in the service layer. */
+    private static BigDecimal resolveFeeRate(UpdateTradingFeeCommand command) {
+        if (command.feeRate() != null && command.feePercent() != null) {
+            throw TradingApplicationException.badRequest("Provide either feeRate or feePercent, not both");
+        }
+        if (command.feeRate() != null) {
+            return command.feeRate();
+        }
+        if (command.feePercent() != null) {
+            return TradingFeeSetting.parsePercentToRate(command.feePercent());
+        }
+        throw TradingApplicationException.badRequest("feeRate or feePercent is required");
     }
 }

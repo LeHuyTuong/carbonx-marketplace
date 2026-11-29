@@ -5,6 +5,7 @@ import com.carbonx.trading.application.exception.TradingApplicationException;
 import com.carbonx.trading.application.exception.TradingErrorCode;
 import com.carbonx.trading.domain.shared.DomainValidationException;
 import com.carbonx.trading.domain.shared.ListingUnavailableException;
+import feign.FeignException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -63,7 +64,8 @@ public class GlobalExceptionHandler {
                         "Request validation failed", details));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class})
     public ResponseEntity<ApiError> handleUnreadable(Exception ex, HttpServletRequest request) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of(traceId(request), TradingErrorCode.BAD_REQUEST.name(),
@@ -83,6 +85,27 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiError.of(traceId(request), TradingErrorCode.CONFLICT.name(),
                         "Resource already exists or a saga in flight owns it"));
+    }
+
+    /** A 4xx from an internal service is a caller-visible validation failure, never a 500. */
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ApiError> handleFeign(FeignException ex, HttpServletRequest request) {
+        int status = ex.status();
+        if (ex instanceof FeignException.UnprocessableEntity
+                || (ex.contentUTF8() != null && ex.contentUTF8().contains("INSUFFICIENT_FUNDS"))) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                    .body(ApiError.of(traceId(request), TradingErrorCode.INSUFFICIENT_FUNDS.name(),
+                            "Insufficient wallet balance"));
+        }
+        if (status >= 400 && status < 500) {
+            return ResponseEntity.badRequest()
+                    .body(ApiError.of(traceId(request), TradingErrorCode.BAD_REQUEST.name(),
+                            "Request rejected by a downstream service"));
+        }
+        log.error("Internal downstream failure traceId={}", traceId(request), ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiError.of(traceId(request), TradingErrorCode.SERVICE_UNAVAILABLE.name(),
+                        "A required service is unavailable"));
     }
 
     @ExceptionHandler(Exception.class)

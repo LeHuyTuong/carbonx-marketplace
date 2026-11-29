@@ -1,6 +1,7 @@
 package com.carbonx.trading.infrastructure.persistence.adapter;
 
 import com.carbonx.trading.application.port.out.PlatformSettingRepositoryPort;
+import com.carbonx.trading.infrastructure.config.TradingFeeProperties;
 import com.carbonx.trading.domain.setting.TradingFeeSetting;
 import com.carbonx.trading.infrastructure.persistence.entity.PlatformSettingJpaEntity;
 import com.carbonx.trading.infrastructure.persistence.repository.PlatformSettingJpaRepository;
@@ -20,12 +21,13 @@ public class PlatformSettingPersistenceAdapter implements PlatformSettingReposit
     private static final String FEE_DESCRIPTION = "Platform transaction commission rate";
 
     private final PlatformSettingJpaRepository repository;
+    private final TradingFeeProperties properties;
 
     @Override
     public TradingFeeSetting getTradingFeeSetting() {
         return repository.findById(TRADING_FEE_RATE_KEY)
-                .map(PlatformSettingPersistenceAdapter::toDomain)
-                .orElseGet(() -> TradingFeeSetting.ofRate(TradingFeeSetting.DEFAULT_FEE_RATE, null, null));
+                .map(this::toDomain)
+                .orElseGet(() -> TradingFeeSetting.ofRate(properties.defaultFeeRate(), null, null));
     }
 
     @Override
@@ -42,14 +44,14 @@ public class PlatformSettingPersistenceAdapter implements PlatformSettingReposit
         return toDomain(saved);
     }
 
-    private static TradingFeeSetting toDomain(PlatformSettingJpaEntity entity) {
+    private TradingFeeSetting toDomain(PlatformSettingJpaEntity entity) {
         try {
             BigDecimal rate = new BigDecimal(entity.getSettingValue().trim());
             return TradingFeeSetting.ofRate(rate, entity.getUpdatedByUserId(), entity.getUpdatedAt());
         } catch (RuntimeException ex) {
             log.warn("Invalid stored {}='{}'; falling back to default {}", TRADING_FEE_RATE_KEY,
-                    entity.getSettingValue(), TradingFeeSetting.DEFAULT_FEE_RATE);
-            return TradingFeeSetting.ofRate(TradingFeeSetting.DEFAULT_FEE_RATE,
+                    entity.getSettingValue(), properties.defaultFeeRate());
+            return TradingFeeSetting.ofRate(properties.defaultFeeRate(),
                     entity.getUpdatedByUserId(), entity.getUpdatedAt());
         }
     }

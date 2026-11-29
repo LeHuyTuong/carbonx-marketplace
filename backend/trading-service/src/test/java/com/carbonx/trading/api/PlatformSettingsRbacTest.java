@@ -1,6 +1,7 @@
 package com.carbonx.trading.api;
 
 import com.carbonx.trading.application.port.in.TradingCommandUseCase;
+import com.carbonx.trading.application.port.in.TradingCommandUseCase.UpdateTradingFeeCommand;
 import com.carbonx.trading.application.port.in.TradingQueryUseCase;
 import com.carbonx.trading.application.security.AuthenticatedUser;
 import com.carbonx.trading.domain.setting.TradingFeeSetting;
@@ -21,7 +22,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,7 +54,7 @@ class PlatformSettingsRbacTest {
                 .willReturn(Optional.of(new AuthenticatedUser(7L, 42L, "company@carbonx.vn", "ROLE_COMPANY")));
         given(tradingQueryUseCase.getTradingFeeSetting())
                 .willReturn(TradingFeeSetting.ofRate(new BigDecimal("0.0500"), 1L, Instant.now()));
-        given(tradingCommandUseCase.updateTradingFeeRate(eq(1L), eq(new BigDecimal("0.0350"))))
+        given(tradingCommandUseCase.updateTradingFeeRate(any(UpdateTradingFeeCommand.class)))
                 .willReturn(TradingFeeSetting.ofRate(new BigDecimal("0.0350"), 1L, Instant.now()));
     }
 
@@ -83,6 +84,7 @@ class PlatformSettingsRbacTest {
                 .andExpect(jsonPath("$.feeRate").value(0.035))
                 .andExpect(jsonPath("$.feePercent").value(3.5));
 
-        then(tradingCommandUseCase).should().updateTradingFeeRate(1L, new BigDecimal("0.0350"));
+        then(tradingCommandUseCase).should().updateTradingFeeRate(
+                new UpdateTradingFeeCommand(1L, null, new BigDecimal("3.5")));
     }
 }

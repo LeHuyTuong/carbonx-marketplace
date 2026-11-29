@@ -1,14 +1,15 @@
 package com.carbonx.trading.api;
 
-import com.carbonx.common.domain.Money;
+import com.carbonx.trading.api.dto.CompatDtos.CompatListingRequest;
+import com.carbonx.trading.api.dto.CompatDtos.CompatOrderRequest;
 import com.carbonx.trading.api.dto.TradingDtos.IdResponse;
 import com.carbonx.trading.api.dto.TradingDtos.ListingResponse;
 import com.carbonx.trading.api.dto.TradingDtos.OrderExecutionResponse;
 import com.carbonx.trading.api.dto.TradingDtos.OrderResponse;
-import com.carbonx.trading.application.exception.TradingApplicationException;
 import com.carbonx.trading.application.port.in.TradingCommandUseCase;
 import com.carbonx.trading.application.port.in.TradingQueryUseCase;
 import com.carbonx.trading.application.security.AuthenticatedUser;
+import com.carbonx.trading.application.service.MarketplaceCompatApplicationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,10 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Frontend-compatible marketplace and order facade backed by {@link TradingCommandUseCase}
@@ -44,11 +42,12 @@ public class MarketplaceCompatController {
 
     private final TradingQueryUseCase tradingQueryUseCase;
     private final TradingCommandUseCase tradingCommandUseCase;
+    private final MarketplaceCompatApplicationService compatApplicationService;
 
     @GetMapping("/marketplace")
     @Operation(summary = "Browse active marketplace listings (public compat route)")
     public List<ListingResponse> listMarketplace(@RequestParam(required = false) Long batchId,
-                                                 @RequestParam(required = false) String sort) {
+                                                  @RequestParam(required = false) String sort) {
         return tradingQueryUseCase.listActiveMarketplace(batchId, sort).stream()
                 .map(ListingResponse::from)
                 .toList();
@@ -70,17 +69,7 @@ public class MarketplaceCompatController {
     @Operation(summary = "Create a marketplace listing from the caller's credit holding")
     public IdResponse createCompatListing(@AuthenticationPrincipal AuthenticatedUser principal,
                                           @Valid @RequestBody CompatListingRequest request) {
-        AuthenticatedUser caller = PrincipalGuard.require(principal);
-        Long targetHoldingId = request.resolvedHoldingId();
-        Long quantity = request.resolvedQuantity();
-        BigDecimal price = request.resolvedPricePerCredit();
-        if (targetHoldingId == null || quantity == null || quantity <= 0 || price == null || price.signum() <= 0) {
-            throw TradingApplicationException.badRequest(
-                    "holdingId, positive quantity, and positive pricePerCredit are required");
-        }
-        Long listingId = tradingCommandUseCase.createListing(caller.effectiveCompanyId(), caller.userId(),
-                targetHoldingId, quantity, Money.of(price), request.resolvedExpiresAt());
-        return new IdResponse(listingId);
+        return new IdResponse(compatApplicationService.createListing(PrincipalGuard.require(principal), request));
     }
 
     @DeleteMapping("/marketplace/{listingId}")
@@ -110,59 +99,8 @@ public class MarketplaceCompatController {
             @AuthenticationPrincipal AuthenticatedUser principal,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CompatOrderRequest request) {
-        AuthenticatedUser caller = PrincipalGuard.require(principal);
-        Long listingId = request.resolvedListingId();
-        Long quantity = request.resolvedQuantity();
-        if (listingId == null || quantity == null || quantity <= 0) {
-            throw TradingApplicationException.badRequest("listingId and positive quantity are required");
-        }
-        String key = (idempotencyKey == null || idempotencyKey.isBlank())
-                ? "compat-" + UUID.randomUUID()
-                : idempotencyKey;
-        Long orderId = tradingCommandUseCase.executeInstantBuyOrderSaga(
-                key, caller.effectiveCompanyId(), caller.userId(), listingId, quantity);
+        Long orderId = compatApplicationService.executeOrder(
+                PrincipalGuard.require(principal), idempotencyKey, request);
         return new OrderExecutionResponse(orderId, "COMPLETED");
-    }
-
-    public record CompatListingPayload(Long holdingId, Long batchId, Long quantity, BigDecimal pricePerCredit,
-                                       Instant expiresAt) {
-    }
-
-    public record CompatListingRequest(Long holdingId, Long batchId, Long quantity, BigDecimal pricePerCredit,
-                                       Instant expiresAt, CompatListingPayload data) {
-        public Long resolvedHoldingId() {
-            if (holdingId != null) {
-                return holdingId;
-            }
-            if (data != null && data.holdingId() != null) {
-                return data.holdingId();
-            }
-            return batchId != null ? batchId : (data != null ? data.batchId() : null);
-        }
-
-        public Long resolvedQuantity() {
-            return quantity != null ? quantity : (data != null ? data.quantity() : null);
-        }
-
-        public BigDecimal resolvedPricePerCredit() {
-            return pricePerCredit != null ? pricePerCredit : (data != null ? data.pricePerCredit() : null);
-        }
-
-        public Instant resolvedExpiresAt() {
-            return expiresAt != null ? expiresAt : (data != null ? data.expiresAt() : null);
-        }
-    }
-
-    public record CompatOrderPayload(Long listingId, Long quantity) {
-    }
-
-    public record CompatOrderRequest(Long listingId, Long quantity, CompatOrderPayload data) {
-        public Long resolvedListingId() {
-            return listingId != null ? listingId : (data != null ? data.listingId() : null);
-        }
-
-        public Long resolvedQuantity() {
-            return quantity != null ? quantity : (data != null ? data.quantity() : null);
-        }
     }
 }
