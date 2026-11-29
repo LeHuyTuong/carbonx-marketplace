@@ -1,5 +1,6 @@
 package com.carbonx.registry.infrastructure.persistence.entity;
 
+import com.carbonx.common.persistence.AuditableJpaEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -9,11 +10,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-
-import java.time.Instant;
+import lombok.experimental.SuperBuilder;
 
 /**
  * JPA row of {@code credit_holdings}. {@code version} makes the optimistic lock explicit in the
@@ -23,10 +22,10 @@ import java.time.Instant;
 @Entity
 @Table(name = "credit_holdings")
 @Getter
-@Builder
+@SuperBuilder
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class CreditHoldingJpaEntity {
+public class CreditHoldingJpaEntity extends AuditableJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,12 +55,6 @@ public class CreditHoldingJpaEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
-
-    @Column(name = "created_at", insertable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", insertable = false, updatable = false)
-    private Instant updatedAt;
 
     /** Applies a domain state transition onto the managed row. */
     public void applyBalances(long available, long locked, long retired, long start, long end) {

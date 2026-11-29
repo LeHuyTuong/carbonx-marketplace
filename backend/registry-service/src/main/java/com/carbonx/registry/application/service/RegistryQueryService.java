@@ -37,7 +37,8 @@ public class RegistryQueryService implements RegistryQueryUseCase {
     private final BatchProvenanceCachePort provenanceCache;
 
     @Override
-    public List<HoldingView> listCompanyHoldings(Long companyId) {
+    public List<HoldingView> listCompanyHoldings(CompanyHoldingsQuery query) {
+        Long companyId = query.companyId();
         requireCompany(companyId);
         List<CreditHolding> holdings = holdingRepository.findByHolderCompanyId(companyId);
         if (holdings.isEmpty()) {
@@ -52,7 +53,9 @@ public class RegistryQueryService implements RegistryQueryUseCase {
     }
 
     @Override
-    public List<MovementView> listHoldingMovements(Long companyId, Long holdingId) {
+    public List<MovementView> listHoldingMovements(HoldingMovementsQuery query) {
+        Long companyId = query.companyId();
+        Long holdingId = query.holdingId();
         requireCompany(companyId);
         if (holdingId == null) {
             throw RegistryApplicationException.badRequest("holdingId is required");
@@ -98,7 +101,8 @@ public class RegistryQueryService implements RegistryQueryUseCase {
     }
 
     @Override
-    public List<CompanyBatchView> listCompanyBatches(Long companyId) {
+    public List<CompanyBatchView> listCompanyBatches(CompanyHoldingsQuery query) {
+        Long companyId = query.companyId();
         requireCompany(companyId);
         List<CreditHolding> holdings = holdingRepository.findByHolderCompanyId(companyId);
         if (holdings.isEmpty()) {
@@ -132,6 +136,43 @@ public class RegistryQueryService implements RegistryQueryUseCase {
                             batch == null ? null : batch.expiresAt());
                 })
                 .toList();
+    }
+
+    @Override
+    public BatchDetailView findBatch(BatchLookupQuery query) {
+        return listAllBatches().stream()
+                .filter(b -> query.batchId() != null && query.batchId().equals(b.id())
+                        || query.reportId() != null && query.reportId().equals(b.reportId()))
+                .findFirst()
+                .orElseThrow(() -> RegistryApplicationException.notFound(
+                        "Batch not found: " + (query.batchId() != null ? query.batchId() : "report " + query.reportId())));
+    }
+
+    @Override
+    public List<MyCreditSummaryView> listMyCreditSummaries(CompanyHoldingsQuery query) {
+        return listCompanyBatches(query).stream()
+                .map(b -> new MyCreditSummaryView(
+                        b.holdingId(),
+                        b.batchCode(),
+                        b.projectTitle(),
+                        b.retiredQty() > 0 ? b.retiredQty() : b.availableQty(),
+                        b.retiredQty() > 0 ? "RETIRED" : b.status(),
+                        b.issuedAt()))
+                .toList();
+    }
+
+    @Override
+    public Long findHoldingIdByBatchCode(BatchCodeLookupQuery query) {
+        requireCompany(query.companyId());
+        if (query.batchCode() == null || query.batchCode().isBlank()) {
+            throw RegistryApplicationException.badRequest("batchCode is required");
+        }
+        return listCompanyHoldings(new CompanyHoldingsQuery(query.companyId())).stream()
+                .filter(h -> query.batchCode().equals(h.batchCode()))
+                .map(HoldingView::holdingId)
+                .findFirst()
+                .orElseThrow(() -> RegistryApplicationException.notFound(
+                        "No holding found for batchCode: " + query.batchCode()));
     }
 
     /** Cache writes are best effort: a Redis outage must not break a provenance read. */

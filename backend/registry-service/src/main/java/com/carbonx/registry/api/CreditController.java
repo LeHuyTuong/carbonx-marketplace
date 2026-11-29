@@ -1,12 +1,13 @@
 package com.carbonx.registry.api;
 
 import com.carbonx.registry.api.dto.RegistryDtos.IdResponse;
-import com.carbonx.registry.application.exception.RegistryApplicationException;
+import com.carbonx.registry.api.dto.RegistryDtos.MyCreditSummary;
 import com.carbonx.registry.application.port.in.RegistryCommandUseCase;
 import com.carbonx.registry.application.port.in.RegistryQueryUseCase;
 import com.carbonx.registry.application.port.in.RegistryQueryUseCase.BatchDetailView;
+import com.carbonx.registry.application.port.in.RegistryQueryUseCase.BatchLookupQuery;
 import com.carbonx.registry.application.port.in.RegistryQueryUseCase.CompanyBatchView;
-import com.carbonx.registry.application.port.in.RegistryQueryUseCase.HoldingView;
+import com.carbonx.registry.application.port.in.RegistryQueryUseCase.CompanyHoldingsQuery;
 import com.carbonx.registry.application.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,44 +50,31 @@ public class CreditController {
     @PreAuthorize("hasAnyRole('COMPANY','CVA','ADMIN')")
     @Operation(summary = "Get batch details by batch id")
     public BatchDetailView getBatchById(@PathVariable Long batchId) {
-        return registryQueryUseCase.listAllBatches().stream()
-                .filter(b -> batchId.equals(b.id()))
-                .findFirst()
-                .orElseThrow(() -> RegistryApplicationException.notFound("Batch not found: " + batchId));
+        return registryQueryUseCase.findBatch(new BatchLookupQuery(batchId, null));
     }
 
     @GetMapping("/credits/preview/{reportId}")
     @PreAuthorize("hasAnyRole('CVA','ADMIN')")
     @Operation(summary = "Lookup issued batch provenance for an approved report")
     public BatchDetailView previewByReport(@PathVariable Long reportId) {
-        return registryQueryUseCase.listAllBatches().stream()
-                .filter(b -> reportId.equals(b.reportId()))
-                .findFirst()
-                .orElseThrow(() -> RegistryApplicationException.notFound(
-                        "No issued batch yet for report " + reportId));
+        return registryQueryUseCase.findBatch(new BatchLookupQuery(null, reportId));
     }
 
     @GetMapping("/my/credits/batches")
     @PreAuthorize("hasRole('COMPANY')")
     @Operation(summary = "List credit holdings/batches owned by the current company")
     public List<CompanyBatchView> listMyBatches(@AuthenticationPrincipal AuthenticatedUser principal) {
-        return registryQueryUseCase.listCompanyBatches(PrincipalGuard.require(principal).effectiveCompanyId());
+        return registryQueryUseCase.listCompanyBatches(
+                new CompanyHoldingsQuery(PrincipalGuard.require(principal).effectiveCompanyId()));
     }
 
     @GetMapping("/my/credits")
     @PreAuthorize("hasRole('COMPANY')")
     @Operation(summary = "List credit holdings (including retired summary) for the current company")
     public List<MyCreditSummary> listMyCredits(@AuthenticationPrincipal AuthenticatedUser principal) {
-        Long companyId = PrincipalGuard.require(principal).effectiveCompanyId();
-        List<CompanyBatchView> batches = registryQueryUseCase.listCompanyBatches(companyId);
-        return batches.stream()
-                .map(b -> new MyCreditSummary(
-                        b.holdingId(),
-                        b.batchCode(),
-                        b.projectTitle(),
-                        b.retiredQty() > 0 ? b.retiredQty() : b.availableQty(),
-                        b.retiredQty() > 0 ? "RETIRED" : b.status(),
-                        b.issuedAt()))
+        return registryQueryUseCase.listMyCreditSummaries(
+                new CompanyHoldingsQuery(PrincipalGuard.require(principal).effectiveCompanyId())).stream()
+                .map(MyCreditSummary::from)
                 .toList();
     }
 
@@ -94,51 +82,10 @@ public class CreditController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('COMPANY')")
     @Operation(summary = "Retire credits by holdingId or batchCode")
-    @SuppressWarnings("unchecked")
     public IdResponse retireFromCompany(@AuthenticationPrincipal AuthenticatedUser principal,
                                         @RequestBody Map<String, Object> body) {
-        Long companyId = PrincipalGuard.require(principal).effectiveCompanyId();
-        Map<String, Object> payload = body != null && body.get("data") instanceof Map<?, ?> nested
-                ? (Map<String, Object>) nested
-                : (body == null ? Map.of() : body);
-
-        Long holdingId = asLong(payload.get("holdingId"));
-        String batchCode = payload.get("batchCode") instanceof String s ? s.trim() : null;
-        Long quantity = asLong(payload.get("quantity"));
-        String beneficiary = payload.get("beneficiaryName") instanceof String s && !s.isBlank()
-                ? s.trim() : "Company Self-Retirement";
-        String reason = payload.get("reason") instanceof String s && !s.isBlank()
-                ? s.trim() : "Carbon offset retirement";
-
-        if (holdingId == null && batchCode != null && !batchCode.isBlank()) {
-            holdingId = registryQueryUseCase.listCompanyHoldings(companyId).stream()
-                    .filter(h -> batchCode.equals(h.batchCode()))
-                    .map(HoldingView::holdingId)
-                    .findFirst()
-                    .orElseThrow(() -> RegistryApplicationException.notFound(
-                            "No holding found for batchCode: " + batchCode));
-        }
-        if (holdingId == null || quantity == null || quantity <= 0) {
-            throw RegistryApplicationException.badRequest("holdingId (or batchCode) and positive quantity are required");
-        }
-        Long certificateId = registryCommandUseCase.retireCredits(companyId, holdingId, quantity, beneficiary, reason);
+        Long certificateId = registryCommandUseCase.retireFromPayload(
+                PrincipalGuard.require(principal).effectiveCompanyId(), body);
         return new IdResponse(certificateId);
     }
-
-    private static Long asLong(Object raw) {
-        if (raw instanceof Number n) {
-            return n.longValue();
-        }
-        if (raw instanceof String s && !s.isBlank()) {
-            try {
-                return Long.parseLong(s.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    public record MyCreditSummary(Long id, String creditCode, String name, long carbonCredit,
-                                  String status, java.time.Instant issuedAt) {}
 }

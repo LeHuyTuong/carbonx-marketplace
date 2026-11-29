@@ -97,6 +97,25 @@ public record CreditHolding(
                 newStart, serialEnd, version);
     }
 
+    /** Removes credits that had arrived in a buyer holding; used to undo a completed transfer. */
+    public CreditHolding debitTransferred(long quantity) {
+        requirePositive(quantity);
+        if (availableQty < quantity) {
+            throw new InsufficientCreditsException("Holding " + id + " has only " + availableQty
+                    + " credits, cannot reverse " + quantity);
+        }
+        return new CreditHolding(id, batchId, holderCompanyId, availableQty - quantity, lockedQty,
+                retiredQty, serialStart, serialEnd, version);
+    }
+
+    /** Restores credits to the seller holding after a transfer was reversed. */
+    public CreditHolding restoreTransferred(long quantity, long restoredSerialStart) {
+        requirePositive(quantity);
+        long newStart = Math.min(serialStart, restoredSerialStart);
+        return new CreditHolding(id, batchId, holderCompanyId, availableQty + quantity, lockedQty,
+                retiredQty, newStart, serialEnd, version);
+    }
+
     /** Permanently cancels credits from the tail of the available block. */
     public CreditHolding retire(long quantity) {
         requirePositive(quantity);

@@ -7,6 +7,11 @@ import com.carbonx.common.outbox.OutboxPort;
 import com.carbonx.registry.application.exception.RegistryApplicationException;
 import com.carbonx.registry.application.exception.RegistryErrorCode;
 import com.carbonx.registry.application.port.in.RegistryCommandUseCase;
+import com.carbonx.registry.application.port.in.RegistryCommandUseCase.LockCreditsCommand;
+import com.carbonx.registry.application.port.in.RegistryCommandUseCase.ReleaseLockedCreditsCommand;
+import com.carbonx.registry.application.port.in.RegistryCommandUseCase.RetireCreditsCommand;
+import com.carbonx.registry.application.port.in.RegistryCommandUseCase.ReverseTransferCommand;
+import com.carbonx.registry.application.port.in.RegistryCommandUseCase.TransferCreditsCommand;
 import com.carbonx.registry.application.port.out.BatchProvenanceCachePort;
 import com.carbonx.registry.application.port.out.CreditBatchRepositoryPort;
 import com.carbonx.registry.application.port.out.CreditHoldingRepositoryPort;
@@ -29,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -116,8 +122,12 @@ public class RegistryCommandService implements RegistryCommandUseCase {
     }
 
     @Override
-    public LockResult lockHoldingCredits(String idempotencyKey, Long holdingId, Long sellerCompanyId,
-                                         long quantity, String listingRef) {
+    public LockResult lockHoldingCredits(LockCreditsCommand command) {
+        String idempotencyKey = command.idempotencyKey();
+        Long holdingId = command.holdingId();
+        Long sellerCompanyId = command.sellerCompanyId();
+        long quantity = command.quantity();
+        String listingRef = command.listingRef();
         String key = requireKey(idempotencyKey);
         requireId(holdingId, "holdingId");
         requireId(sellerCompanyId, "sellerCompanyId");
@@ -149,7 +159,11 @@ public class RegistryCommandService implements RegistryCommandUseCase {
     }
 
     @Override
-    public void compensateReleaseLockedCredits(String idempotencyKey, Long holdingId, long quantity, String reason) {
+    public void compensateReleaseLockedCredits(ReleaseLockedCreditsCommand command) {
+        String idempotencyKey = command.idempotencyKey();
+        Long holdingId = command.holdingId();
+        long quantity = command.quantity();
+        String reason = command.reason();
         String key = requireKey(idempotencyKey);
         requireId(holdingId, "holdingId");
 
@@ -174,8 +188,12 @@ public class RegistryCommandService implements RegistryCommandUseCase {
     }
 
     @Override
-    public TransferResult transferLockedCredits(String idempotencyKey, Long sellerHoldingId, Long buyerCompanyId,
-                                                long quantity, String orderRef) {
+    public TransferResult transferLockedCredits(TransferCreditsCommand command) {
+        String idempotencyKey = command.idempotencyKey();
+        Long sellerHoldingId = command.sellerHoldingId();
+        Long buyerCompanyId = command.buyerCompanyId();
+        long quantity = command.quantity();
+        String orderRef = command.orderRef();
         String key = requireKey(idempotencyKey);
         requireId(sellerHoldingId, "sellerHoldingId");
         requireId(buyerCompanyId, "buyerCompanyId");
@@ -208,7 +226,46 @@ public class RegistryCommandService implements RegistryCommandUseCase {
     }
 
     @Override
-    public Long retireCredits(Long companyId, Long holdingId, long quantity, String beneficiaryName, String reason) {
+    @Transactional
+    public void compensateTransfer(ReverseTransferCommand command) {
+        String idempotencyKey = command.idempotencyKey();
+        Long sellerHoldingId = command.sellerHoldingId();
+        Long buyerCompanyId = command.buyerCompanyId();
+        long quantity = command.quantity();
+        long serialStart = command.serialStart();
+        String key = requireKey(idempotencyKey);
+        requireId(sellerHoldingId, "sellerHoldingId");
+        requireId(buyerCompanyId, "buyerCompanyId");
+        Optional<CreditMovement> replay = movementRepository
+                .findFirstByReferenceIdAndType(key, MovementType.REVERSE_TRANSFER);
+        if (replay.isPresent()) {
+            log.info("Ignoring duplicate transfer reversal {}", key);
+            return;
+        }
+        CreditMovement incoming = movementRepository
+                .findFirstByReferenceIdAndType(key, MovementType.TRANSFER_IN)
+                .orElseThrow(() -> RegistryApplicationException.notFound("Transfer not found for key " + key));
+        CreditHolding buyer = holdingRepository.findByIdForUpdate(incoming.holdingId())
+                .orElseThrow(() -> RegistryApplicationException.notFound("Buyer holding not found"));
+        CreditHolding seller = holdingRepository.findByIdForUpdate(sellerHoldingId)
+                .orElseThrow(() -> RegistryApplicationException.notFound("Seller holding not found"));
+
+        CreditHolding buyerAfter = holdingRepository.save(buyer.debitTransferred(quantity));
+        CreditHolding sellerAfter = holdingRepository.save(seller.restoreTransferred(quantity, serialStart));
+        SerialRange reversed = new SerialRange(serialStart, serialStart + quantity - 1);
+        movementRepository.save(CreditMovement.of(buyerAfter, MovementType.REVERSE_TRANSFER, quantity, reversed, key));
+        movementRepository.save(CreditMovement.of(sellerAfter, MovementType.REVERSE_TRANSFER, quantity, reversed, key));
+        log.info("Reversed transfer {} of {} credits from buyer holding {} back to seller holding {}",
+                key, quantity, buyer.id(), seller.id());
+    }
+
+    @Override
+    public Long retireCredits(RetireCreditsCommand command) {
+        Long companyId = command.companyId();
+        Long holdingId = command.holdingId();
+        long quantity = command.quantity();
+        String beneficiaryName = command.beneficiaryName();
+        String reason = command.reason();
         requireId(companyId, "companyId");
         requireId(holdingId, "holdingId");
 
@@ -234,6 +291,28 @@ public class RegistryCommandService implements RegistryCommandUseCase {
         log.info("Retired {} credits from holding {} (serials {}) certificate {} beneficiary={} reason={}",
                 quantity, holdingId, range.formatted(""), certificateCode, beneficiaryName, reason);
         return certificate.id();
+    }
+
+    @Override
+    public Long retireFromPayload(Long companyId, Map<String, Object> body) {
+        RetireCreditsCommand parsed = RetireCreditsCommand.fromPayload(companyId, body);
+        Long holdingId = parsed.holdingId();
+        if (holdingId == null && parsed.batchCode() != null && !parsed.batchCode().isBlank()) {
+            holdingId = holdingRepository.findByHolderCompanyId(companyId).stream()
+                    .filter(h -> batchRepository.findById(h.batchId())
+                            .map(b -> parsed.batchCode().equals(b.batchCode()))
+                            .orElse(false))
+                    .map(CreditHolding::id)
+                    .findFirst()
+                    .orElseThrow(() -> RegistryApplicationException.notFound(
+                            "No holding found for batchCode: " + parsed.batchCode()));
+        }
+        if (holdingId == null || parsed.quantity() <= 0) {
+            throw RegistryApplicationException.badRequest(
+                    "holdingId (or batchCode) and positive quantity are required");
+        }
+        return retireCredits(new RetireCreditsCommand(companyId, holdingId, parsed.batchCode(),
+                parsed.quantity(), parsed.beneficiaryName(), parsed.reason()));
     }
 
     private LockResult lockResult(CreditHolding holding, long lockedQty) {

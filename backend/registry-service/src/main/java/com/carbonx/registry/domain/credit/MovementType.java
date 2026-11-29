@@ -13,5 +13,7 @@ public enum MovementType {
     /** Credits arriving in the buyer holding. */
     TRANSFER_IN,
     /** Credits permanently cancelled (retired) with a retirement certificate. */
-    RETIRE
+    RETIRE,
+    /** A completed transfer reversed after a downstream failure. */
+    REVERSE_TRANSFER
 }

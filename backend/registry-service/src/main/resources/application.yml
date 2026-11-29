@@ -40,6 +40,7 @@ spring:
       properties:
         enable.idempotence: true
         max.block.ms: 5000
+        request.timeout.ms: 4000
         delivery.timeout.ms: 10000
     consumer:
       group-id: ${KAFKA_CONSUMER_GROUP:registry-service}

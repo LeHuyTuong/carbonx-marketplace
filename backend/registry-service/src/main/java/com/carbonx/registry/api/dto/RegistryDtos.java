@@ -5,6 +5,7 @@ import com.carbonx.registry.application.port.in.RegistryCommandUseCase.TransferR
 import com.carbonx.registry.application.port.in.RegistryQueryUseCase.BatchProvenanceView;
 import com.carbonx.registry.application.port.in.RegistryQueryUseCase.HoldingView;
 import com.carbonx.registry.application.port.in.RegistryQueryUseCase.MovementView;
+import com.carbonx.registry.application.port.in.RegistryQueryUseCase.MyCreditSummaryView;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -30,6 +31,13 @@ public final class RegistryDtos {
             @NotBlank @Size(max = 100) String idempotencyKey,
             @Positive long quantity,
             @Size(max = 255) String reason) {
+    }
+
+    public record ReverseTransferRequest(
+            @NotBlank @Size(max = 100) String idempotencyKey,
+            @NotNull @Positive Long buyerCompanyId,
+            @Positive long quantity,
+            @Positive long serialStart) {
     }
 
     public record TransferRequest(
@@ -83,6 +91,14 @@ public final class RegistryDtos {
         public static BatchResponse from(BatchProvenanceView view) {
             return new BatchResponse(view.batchId(), view.batchCode(), view.sourceReportId(),
                     view.serialRange(), view.totalIssuedQty());
+        }
+    }
+
+    public record MyCreditSummary(Long id, String creditCode, String name, long carbonCredit,
+                                  String status, Instant issuedAt) {
+        public static MyCreditSummary from(MyCreditSummaryView view) {
+            return new MyCreditSummary(view.id(), view.creditCode(), view.name(), view.carbonCredit(),
+                    view.status(), view.issuedAt());
         }
     }
 
