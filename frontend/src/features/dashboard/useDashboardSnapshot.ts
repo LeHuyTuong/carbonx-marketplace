@@ -138,8 +138,6 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 async function load(role: Role): Promise<DashboardSnapshot> {
-  const cvaConfig = { baseURL: '' }
-
   if (role === 'EV_OWNER') {
     const [vehicles, wallet, projects, listings] = await Promise.all([
       safeGet('/vehicles'),
@@ -189,7 +187,7 @@ async function load(role: Role): Promise<DashboardSnapshot> {
 
   if (role === 'CVA') {
     const [cards, reports, applications, projects] = await Promise.all([
-      safeGet('/api/cva/dashboard/cards', cvaConfig),
+      Promise.resolve({}),
       safeGet('/reports/list-cva-check'),
       safeGet('/project-applications/pending-cva'),
       safeGet('/projects'),

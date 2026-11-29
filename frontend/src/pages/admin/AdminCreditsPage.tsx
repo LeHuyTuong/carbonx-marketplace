@@ -29,7 +29,11 @@ export function AdminCreditsPage() {
     queryKey: ['admin', 'txn-count'],
     queryFn: async () => {
       const data = await api.get<unknown>('/wallet/transactions/count')
-      return typeof data === 'number' ? data : Number(data ?? 0)
+      if (typeof data === 'number') return data
+      if (data && typeof data === 'object' && 'count' in data) {
+        return Number((data as { count?: unknown }).count ?? 0)
+      }
+      return Number(data ?? 0)
     },
     retry: false,
   })

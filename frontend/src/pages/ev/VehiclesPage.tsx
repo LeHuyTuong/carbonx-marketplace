@@ -10,7 +10,6 @@ import { api } from '@/shared/api/client'
 import {
   errorMessage,
   isRecord,
-  mapApplication,
   mapList,
   mapVehicle,
   toFormData,
@@ -215,10 +214,13 @@ export function VehiclesPage() {
     queryFn: async () => {
       const map = new Map<number, string>()
       try {
-        const apps = mapList(await api.get<unknown>('/project-applications'), mapApplication)
-        for (const a of apps) {
-          if (a.status.toUpperCase() === 'ADMIN_APPROVED' && a.companyId && a.companyName) {
-            map.set(a.companyId, a.companyName)
+        const companies = await api.get<unknown>('/users/companies')
+        if (Array.isArray(companies)) {
+          for (const raw of companies) {
+            if (!isRecord(raw)) continue
+            const cid = Number(raw.companyId ?? raw.id ?? 0)
+            const cname = String(raw.businessName ?? raw.companyName ?? '').trim()
+            if (cid && cname) map.set(cid, cname)
           }
         }
       } catch {
